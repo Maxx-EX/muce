@@ -37,6 +37,7 @@ class MiniBarView @JvmOverloads constructor(
     var onToggle: (() -> Unit)? = null
     var onNext: (() -> Unit)? = null
     var onExpand: (() -> Unit)? = null
+    var onLongPress: (() -> Unit)? = null
     var onTouchDown: (() -> Unit)? = null
     var onDrag: ((Float, Float) -> Unit)? = null
     var onDragEnd: (() -> Unit)? = null
@@ -57,6 +58,7 @@ class MiniBarView @JvmOverloads constructor(
     private var progShader: Shader? = null
     private var downX = 0f
     private var downY = 0f
+    private var downTime = 0L
     private var dragging = false
     private val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
@@ -166,6 +168,7 @@ class MiniBarView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 downX = event.rawX
                 downY = event.rawY
+                downTime = event.eventTime
                 dragging = false
                 onTouchDown?.invoke()
                 alpha = 1f
@@ -188,7 +191,9 @@ class MiniBarView @JvmOverloads constructor(
                 } else {
                     val x = event.x
                     val y = event.y
+                    val long = event.eventTime - downTime > ViewConfiguration.getLongPressTimeout()
                     when {
+                        long -> onLongPress?.invoke()
                         playRect.contains(x, y) -> onToggle?.invoke()
                         nextRect.contains(x, y) -> onNext?.invoke()
                         else -> onExpand?.invoke()

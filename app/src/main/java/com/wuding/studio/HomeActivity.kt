@@ -132,7 +132,7 @@ class HomeActivity : Activity() {
         findViewById<View>(R.id.lrcRow).setOnClickListener { pickLrcFolder() }
         findViewById<View>(R.id.lrcPick).setOnClickListener { pickLrcFolder() }
 
-        footer.text = "Muce · 只跟随外部播放器     ·     版本 v2.2"
+        footer.text = "Muce · 只跟随外部播放器     ·     版本 v2.2.1"
 
         refresh()
     }

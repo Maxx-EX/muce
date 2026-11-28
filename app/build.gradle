@@ -12,8 +12,8 @@ android {
         applicationId "com.wuding.studio"
         minSdk 24
         targetSdk 33
-        versionCode 3
-        versionName "2.2.0"
+        versionCode 4
+        versionName "2.2.1"
 
         ndk {
             // 只编两个主流 ABI，包体更小；需要 32 位再加 'armeabi-v7a'

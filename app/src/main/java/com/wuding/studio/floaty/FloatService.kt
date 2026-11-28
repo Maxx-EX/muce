@@ -182,14 +182,14 @@ class FloatService : Service() {
                 refresh()
             }
             onNext = {
-                if (!Playback.next(this@FloatService)) toast("这个播放器不支持下一首")
+                if (!Playback.useExternal(this@FloatService)) toast("先在音乐软件里播放一首")
+                else if (!Playback.next(this@FloatService)) toast("这个播放器不支持下一首")
                 scheduleFade()
                 refresh()
             }
-            setOnLongClickListener {
+            onLongPress = {
                 root?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 toggleLock()
-                true
             }
         }
         bar = mini
@@ -206,7 +206,8 @@ class FloatService : Service() {
                 refresh()
             }
             onNext = {
-                if (!Playback.next(this@FloatService)) toast("这个播放器不支持下一首")
+                if (!Playback.useExternal(this@FloatService)) toast("先在音乐软件里播放一首")
+                else if (!Playback.next(this@FloatService)) toast("这个播放器不支持下一首")
                 scheduleFade()
                 refresh()
             }
