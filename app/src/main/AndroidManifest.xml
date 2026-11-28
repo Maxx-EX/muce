@@ -17,6 +17,9 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- 录麦克风 / 系统声音内录（仅录屏时申请） -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
 
     <application
         android:name=".WudingApp"
@@ -87,6 +90,12 @@
             android:name=".audio.TimerService"
             android:exported="false"
             android:stopWithTask="false" />
+
+        <activity
+            android:name=".rec.RecordRequestActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@style/Theme.Wuding.Ghost" />
 
         <service
             android:name=".rec.RecorderService"

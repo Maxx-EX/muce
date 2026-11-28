@@ -147,6 +147,12 @@ class RecorderService : Service() {
             stopSelf()
             return
         }
+        projection?.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                // 用户从系统状态栏点“停止共享”时，也把文件收尾保存
+                if (recording && !stopping) stopRecording()
+            }
+        }, handler)
 
         val dm = resources.displayMetrics
         val density = dm.densityDpi
@@ -216,7 +222,15 @@ class RecorderService : Service() {
             recording = false
             RecorderBus.set(false)
             FloatService.showAfterRecord(this)
-            toast("录屏启动失败：${t.javaClass.simpleName}")
+            toast(
+                when {
+                    mode == MODE_INTERNAL && t.message?.contains("系统声音") == true ->
+                        "系统内录启动失败，请确认授权时允许「共享音频」，或改用麦克风/无声音"
+                    mode == MODE_MIC ->
+                        "麦克风启动失败，请检查录音权限，或改用无声音"
+                    else -> "录屏启动失败：${t.javaClass.simpleName}"
+                }
+            )
             stopSelf()
         }
     }
@@ -503,6 +517,7 @@ class RecorderService : Service() {
 
     override fun onDestroy() {
         if (recording && !stopping) {
+            stopping = true
             runCatching { recorder?.stop() }
             runCatching { recorder?.release() }
             recorder = null

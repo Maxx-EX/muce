@@ -33,6 +33,7 @@ import com.wuding.studio.audio.TimerService
 import com.wuding.studio.core.Prefs
 import com.wuding.studio.core.WudingCore
 import com.wuding.studio.rec.RecorderBus
+import com.wuding.studio.rec.RecordRequestActivity
 import com.wuding.studio.rec.RecorderService
 import com.wuding.studio.ui.MiniBarView
 import com.wuding.studio.ui.PanelView
@@ -686,9 +687,8 @@ class FloatService : Service() {
             toast("正在保存到相册")
             return
         }
-        val i = Intent(this, HomeActivity::class.java)
-            .setAction(HomeActivity.ACTION_RECORD)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val i = Intent(this, RecordRequestActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
         startActivity(i)
     }
 
