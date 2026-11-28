@@ -16,7 +16,7 @@ class IconButton @JvmOverloads constructor(
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
-    enum class Kind { PLAY, PAUSE, PREV, NEXT, MINIMIZE, CLOSE, MUSIC, OPEN }
+    enum class Kind { PLAY, PAUSE, PREV, NEXT, MINIMIZE, CLOSE, MUSIC, OPEN, LOCK, UNLOCK, TIMER }
 
     var kind: Kind = Kind.PLAY
         set(v) { field = v; invalidate() }
@@ -56,6 +56,27 @@ class IconButton @JvmOverloads constructor(
         canvas.save()
         canvas.translate(cx, cy)
         when (kind) {
+            Kind.LOCK, Kind.UNLOCK -> {
+                val bw = u * 1.6f
+                val bh = u * 1.25f
+                paint.style = Paint.Style.FILL
+                canvas.drawRoundRect(RectF(-bw / 2f, -u * 0.1f, bw / 2f, -u * 0.1f + bh), u * 0.16f, u * 0.16f, paint)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = u * 0.16f
+                val left = if (kind == Kind.UNLOCK) -bw * 0.18f else -bw * 0.3f
+                canvas.drawArc(RectF(left, -u * 1.35f, left + bw * 0.6f, u * 0.15f), 180f, 180f, false, paint)
+                paint.style = Paint.Style.FILL
+            }
+
+            Kind.TIMER -> {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = u * 0.16f
+                canvas.drawCircle(0f, 0f, u * 0.95f, paint)
+                canvas.drawLine(0f, -u * 0.55f, 0f, 0f, paint)
+                canvas.drawLine(0f, 0f, u * 0.45f, u * 0.25f, paint)
+                paint.style = Paint.Style.FILL
+            }
+
             Kind.PLAY -> {
                 path.reset()
                 path.moveTo(-u * 0.55f, -u)

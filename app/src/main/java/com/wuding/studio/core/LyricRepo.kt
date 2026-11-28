@@ -2,8 +2,12 @@ package com.wuding.studio.core
 
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.DocumentsContract
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 
 /**
  * 歌词仓库：只认 .lrc 文本，按歌名 / 歌手模糊匹配。
@@ -22,6 +26,11 @@ object LyricRepo {
     private var folderIndex: List<Pair<String, Uri>> = emptyList()
     private var assetIndex: List<String> = emptyList()
     private var loadedFolderUri: String? = null
+    private val listeners = CopyOnWriteArrayList<() -> Unit>()
+    private val loading = ConcurrentHashMap<String, Boolean>()
+    private val triedAt = ConcurrentHashMap<String, Long>()
+    private val io = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
 
     private fun normalize(s: String): String = TrackRepo.normalize(s)
 
@@ -33,6 +42,46 @@ object LyricRepo {
         if (a.isNotEmpty() && t.isNotEmpty()) set.add(t + a)
         if (a.isNotEmpty()) set.add(a)
         return set.toList()
+    }
+
+    fun addListener(l: () -> Unit) {
+        if (!listeners.contains(l)) listeners.add(l)
+    }
+
+    fun removeListener(l: () -> Unit) {
+        listeners.remove(l)
+    }
+
+    private fun notifyListeners() {
+        for (l in listeners) runCatching { l() }
+    }
+
+    fun isLoading(title: String, artist: String): Boolean {
+        val key = keysOf(title, artist).joinToString("|")
+        return key.isNotBlank() && loading[key] == true
+    }
+
+    /** 本机没有词时，后台按歌名去公开接口补一份，成功后回调界面重绘 */
+    fun ensure(ctx: Context, title: String, artist: String) {
+        val keys = keysOf(title, artist)
+        if (keys.isEmpty()) return
+        val cacheKey = keys.joinToString("|")
+        if (cache[cacheKey]?.isNotEmpty() == true) return
+        if (loading[cacheKey] == true) return
+        val last = triedAt[cacheKey]
+        if (last != null && System.currentTimeMillis() - last < 10 * 60_000L) return
+        loading[cacheKey] = true
+        val app = ctx.applicationContext
+        io.execute {
+            val raw = runCatching { LyricNet.fetch(app, title, artist) }.getOrNull()
+            val parsed = raw?.let { runCatching { Lrc.parse(it) }.getOrNull() } ?: emptyList()
+            loading.remove(cacheKey)
+            triedAt[cacheKey] = System.currentTimeMillis()
+            if (parsed.isNotEmpty()) {
+                cache[cacheKey] = parsed
+                main.post { notifyListeners() }
+            }
+        }
     }
 
     fun invalidate() {

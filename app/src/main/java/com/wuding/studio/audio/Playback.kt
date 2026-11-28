@@ -7,14 +7,10 @@ import com.wuding.studio.core.Prefs
 import com.wuding.studio.media.ExternalPlayer
 
 /**
- * 统一播放源：Muce 自己的曲库 与 外部播放器（酷狗概念版 / 酷狗 / 网易云 / QQ音乐）二选一。
+ * 统一播放源：只跟随外部播放器（酷狗概念版 / 酷狗音乐 / 网易云 / QQ音乐）。
  *
- * 优先级：
- *  外部正在播 → 显示外部
- *  自己正在播 → 显示自己
- *  都暂停时 → 跟随最近接入的外部会话（没有则显示自己的曲库）
- *
- * 悬浮条、大窗、首页播放卡、歌词全部读这里，所以三个界面永远一致，也不关心歌是谁在放。
+ * Muce 自己不播放音频，也不维护曲库：它就是一层悬浮播放条 + 歌词窗。
+ * 读系统 MediaSession 拿歌名 / 歌手 / 进度，控制指令原样下发。
  */
 object Playback {
 
@@ -31,36 +27,19 @@ object Playback {
     )
 
     private var lastScan = 0L
-    private var ownUntil = 0L
 
     private fun scan(ctx: Context) {
         if (!Prefs.externalOn(ctx)) return
         val now = System.currentTimeMillis()
-        if (now - lastScan < 1500) return
+        if (now - lastScan < 1200) return
         lastScan = now
         runCatching { ExternalPlayer.refresh(ctx) }
     }
 
-    /** 用户在曲库里点了自己的一首，短时间优先自己的播放器 */
-    fun preferOwn() {
-        ownUntil = System.currentTimeMillis() + 10 * 60_000L
-        // 用户点了自己的歌，就把外部播放器按暂停，避免两首歌同时响
-        if (runCatching { ExternalPlayer.snapshot()?.playing }.getOrNull() == true) {
-            runCatching { ExternalPlayer.toggle() }
-        }
-    }
-
     fun useExternal(ctx: Context): Boolean {
         if (!Prefs.externalOn(ctx)) return false
-        if (System.currentTimeMillis() < ownUntil && MusicBox.playing) return false
         scan(ctx)
-        val ext = ExternalPlayer.snapshot() ?: return false
-        if (ext.playing) {
-            if (MusicBox.playing) MusicBox.pauseIfPlaying()
-            return true
-        }
-        if (MusicBox.playing) return false
-        return ExternalPlayer.isConnected()
+        return ExternalPlayer.snapshot() != null
     }
 
     fun snap(ctx: Context): Snap {
@@ -80,57 +59,52 @@ object Playback {
                 )
             }
         }
-        val song = MusicBox.current
         return Snap(
-            title = song?.title ?: "Muce",
-            artist = song?.subtitle() ?: "把想听的歌留在手边",
-            playing = MusicBox.playing,
-            positionMs = MusicBox.positionMs,
-            durationMs = MusicBox.durationMs,
-            sourceLabel = "Muce 曲库",
+            title = "未连接播放器",
+            artist = "打开酷狗概念版 / 酷狗 / 网易云 / QQ音乐 播一首",
+            playing = false,
+            positionMs = 0,
+            durationMs = 0,
+            sourceLabel = "待连接",
             external = false,
-            bound = song?.bound == true,
-            appLetter = "M"
+            bound = false,
+            appLetter = "♪"
         )
     }
 
-    fun toggle(ctx: Context) {
-        if (useExternal(ctx)) ExternalPlayer.toggle()
-        else {
-            MusicBox.toggle(ctx)
-            MusicService.start(ctx)
-        }
+    fun toggle(ctx: Context): Boolean {
+        if (!useExternal(ctx)) return false
+        ExternalPlayer.toggle()
+        return true
     }
 
-    fun next(ctx: Context) {
-        if (useExternal(ctx)) ExternalPlayer.next()
-        else {
-            MusicBox.next(ctx)
-            MusicService.start(ctx)
-        }
+    fun next(ctx: Context): Boolean {
+        if (!useExternal(ctx)) return false
+        return ExternalPlayer.skipNext()
     }
 
-    fun prev(ctx: Context) {
-        if (useExternal(ctx)) ExternalPlayer.prev()
-        else {
-            MusicBox.prev(ctx)
-            MusicService.start(ctx)
-        }
+    fun prev(ctx: Context): Boolean {
+        if (!useExternal(ctx)) return false
+        return ExternalPlayer.skipPrev()
     }
 
-    fun seekTo(ctx: Context, ms: Int) {
-        if (useExternal(ctx)) ExternalPlayer.seekTo(ms)
-        else MusicBox.seekTo(ms)
+    fun seekTo(ctx: Context, ms: Int): Boolean {
+        if (!useExternal(ctx)) return false
+        ExternalPlayer.seekTo(ms)
+        return true
     }
 
-    /** 当前播放源对应的歌词 */
+    /** 当前外部曲目对应的歌词（本机 .lrc 优先，缺词时后台补） */
     fun lines(ctx: Context): List<Lrc.Line> {
-        return if (useExternal(ctx)) {
-            val e = ExternalPlayer.snapshot()
-            if (e == null) emptyList() else LyricRepo.lines(ctx, e.title, e.artist)
-        } else {
-            MusicBox.lyrics
-        }
+        val e = ExternalPlayer.snapshot() ?: return emptyList()
+        val local = LyricRepo.lines(ctx, e.title, e.artist)
+        if (local.isEmpty()) LyricRepo.ensure(ctx, e.title, e.artist)
+        return local
+    }
+
+    fun lyricLoading(ctx: Context): Boolean {
+        val e = ExternalPlayer.snapshot() ?: return false
+        return LyricRepo.isLoading(e.title, e.artist)
     }
 
     fun lineIndex(lines: List<Lrc.Line>, posMs: Int): Int = Lrc.indexAt(lines, posMs)

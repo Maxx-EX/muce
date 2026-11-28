@@ -35,6 +35,10 @@ object Prefs {
     fun lastIndex(ctx: Context): Int = sp(ctx).getInt("last_index", 0)
     fun setLastIndex(ctx: Context, v: Int) = sp(ctx).edit().putInt("last_index", v).apply()
 
+    /** 悬浮条位置锁定 */
+    fun locked(ctx: Context): Boolean = sp(ctx).getBoolean("float_locked", false)
+    fun setLocked(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("float_locked", v).apply()
+
     /** 是否跟随外部播放器（酷狗概念版等） */
     fun externalOn(ctx: Context): Boolean = sp(ctx).getBoolean("external_on", true)
     fun setExternalOn(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("external_on", v).apply()

@@ -82,7 +82,7 @@
                     android:paddingTop="5dp"
                     android:paddingRight="10dp"
                     android:paddingBottom="5dp"
-                    android:text="曲库 0/10"
+                    android:text="跟随中"
                     android:textColor="#FFA9D8FF"
                     android:textSize="9.5sp" />
             </LinearLayout>
@@ -121,12 +121,11 @@
                     android:layout_weight="1" />
             </LinearLayout>
 
-
             <!-- 外部播放器 -->
             <LinearLayout
                 android:id="@+id/extRow"
                 android:layout_width="match_parent"
-                android:layout_height="58dp"
+                android:layout_height="60dp"
                 android:layout_marginTop="12dp"
                 android:background="@drawable/bg_ext_row"
                 android:gravity="center_vertical"
@@ -141,7 +140,7 @@
                     android:background="@drawable/bg_mark"
                     android:fontFamily="sans-serif-medium"
                     android:gravity="center"
-                    android:text="K"
+                    android:text="♪"
                     android:textColor="#FFFFFFFF"
                     android:textSize="11sp" />
 
@@ -157,7 +156,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="sans-serif-medium"
-                        android:text="外部播放器"
+                        android:text="音乐软件"
                         android:textColor="@color/text"
                         android:textSize="12sp" />
 
@@ -166,12 +165,26 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="3dp"
-                        android:maxLines="1"
                         android:ellipsize="end"
-                        android:text="点此授权通知使用权，即可跟随酷狗概念版"
+                        android:maxLines="1"
+                        android:text="点此授权通知使用权"
                         android:textColor="#FF7E8CA6"
                         android:textSize="9sp" />
                 </LinearLayout>
+
+                <TextView
+                    android:id="@+id/extPick"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginRight="6dp"
+                    android:background="@drawable/bg_chip"
+                    android:paddingLeft="10dp"
+                    android:paddingTop="5dp"
+                    android:paddingRight="10dp"
+                    android:paddingBottom="5dp"
+                    android:text="选择"
+                    android:textColor="#FFA9D8FF"
+                    android:textSize="9.5sp" />
 
                 <TextView
                     android:id="@+id/extToggle"
@@ -187,70 +200,51 @@
                     android:textSize="9.5sp" />
             </LinearLayout>
 
-            <!-- 曲库标题 -->
+            <!-- 歌词 -->
             <LinearLayout
+                android:id="@+id/lrcRow"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
+                android:layout_height="52dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_ext_row"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:paddingLeft="14dp"
+                android:paddingRight="12dp">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="sans-serif-medium"
-                    android:text="曲库"
+                    android:text="歌词"
                     android:textColor="@color/text"
-                    android:textSize="14sp" />
+                    android:textSize="12sp" />
 
                 <TextView
-                    android:id="@+id/libraryHint"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginLeft="8dp"
-                    android:text="10 首固定"
-                    android:textColor="#FF5C6B82"
-                    android:textSize="9.5sp" />
-
-                <View
+                    android:id="@+id/lrcStatus"
                     android:layout_width="0dp"
-                    android:layout_height="1dp"
-                    android:layout_weight="1" />
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="10dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="自动匹配 · 长按播放卡给当前歌绑 .lrc"
+                    android:textColor="#FF7E8CA6"
+                    android:textSize="9sp" />
 
                 <TextView
-                    android:id="@+id/lrcFolder"
+                    android:id="@+id/lrcPick"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginRight="6dp"
                     android:background="@drawable/bg_chip"
-                    android:paddingLeft="11dp"
-                    android:paddingTop="6dp"
-                    android:paddingRight="11dp"
-                    android:paddingBottom="6dp"
+                    android:paddingLeft="10dp"
+                    android:paddingTop="5dp"
+                    android:paddingRight="10dp"
+                    android:paddingBottom="5dp"
                     android:text="歌词夹"
                     android:textColor="#FFA9D8FF"
                     android:textSize="9.5sp" />
-
-                <TextView
-                    android:id="@+id/importFolder"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_chip"
-                    android:paddingLeft="11dp"
-                    android:paddingTop="6dp"
-                    android:paddingRight="11dp"
-                    android:paddingBottom="6dp"
-                    android:text="导入音乐文件夹"
-                    android:textColor="#FFA9D8FF"
-                    android:textSize="9.5sp" />
             </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/playlist"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:orientation="vertical" />
 
             <TextView
                 android:id="@+id/footer"

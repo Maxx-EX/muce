@@ -26,8 +26,8 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import com.wuding.studio.HomeActivity
 import com.wuding.studio.R
-import com.wuding.studio.audio.MusicBox
 import com.wuding.studio.audio.Playback
+import com.wuding.studio.audio.TimerBox
 import com.wuding.studio.core.Prefs
 import com.wuding.studio.core.WudingCore
 import com.wuding.studio.ui.MiniBarView
@@ -89,7 +89,8 @@ class FloatService : Service() {
     private var screenH = 0
     private var expanded = false
     private var maxAlpha = 1f
-    private var lastRowsKey = ""
+    private var locked = false
+    private var lastNotiKey = ""
 
     private var dragStartX = 0
     private var dragStartY = 0
@@ -102,7 +103,8 @@ class FloatService : Service() {
     private val ticker = object : Runnable {
         override fun run() {
             refresh()
-            handler.postDelayed(this, 700)
+            // 收起时慢速刷新（省电），展开时细刷新（歌词/进度要跟手）
+            handler.postDelayed(this, if (expanded) 700L else 2000L)
         }
     }
 
@@ -123,9 +125,8 @@ class FloatService : Service() {
         barW = dpi(232f)
         barH = dpi(64f)
         panelW = min(dpi(316f), screenW - dpi(20f))
-        panelH = min(dpi(452f), screenH - dpi(120f))
-        MusicBox.init(this)
-        MusicBox.addListener(musicListener)
+        panelH = min(dpi(402f), screenH - dpi(120f))
+        locked = Prefs.locked(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -138,7 +139,6 @@ class FloatService : Service() {
     }
 
     override fun onDestroy() {
-        MusicBox.removeListener(musicListener)
         handler.removeCallbacks(ticker)
         handler.removeCallbacks(fadeOut)
         root?.let { r -> runCatching { wm.removeView(r) } }
@@ -156,7 +156,7 @@ class FloatService : Service() {
         screenW = dm.widthPixels
         screenH = dm.heightPixels
         panelW = min(dpi(316f), screenW - dpi(20f))
-        panelH = min(dpi(452f), screenH - dpi(120f))
+        panelH = min(dpi(402f), screenH - dpi(120f))
         if (!expanded) clampBar()
     }
 
@@ -182,13 +182,13 @@ class FloatService : Service() {
                 refresh()
             }
             onNext = {
-                Playback.next(this@FloatService)
+                if (!Playback.next(this@FloatService)) toast("这个播放器不支持下一首")
                 scheduleFade()
                 refresh()
             }
             setOnLongClickListener {
                 root?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                expand()
+                toggleLock()
                 true
             }
         }
@@ -201,19 +201,19 @@ class FloatService : Service() {
                 refresh()
             }
             onPrev = {
-                Playback.prev(this@FloatService)
+                if (!Playback.prev(this@FloatService)) toast("这个播放器不支持上一首")
                 scheduleFade()
                 refresh()
             }
             onNext = {
-                Playback.next(this@FloatService)
+                if (!Playback.next(this@FloatService)) toast("这个播放器不支持下一首")
                 scheduleFade()
                 refresh()
             }
             onMinimize = { collapse() }
             onClose = { closeAll() }
-            onSongClick = { i -> selectSong(i) }
-            onNeedBind = { openHome() }
+            onSeek = { fraction -> seekTo(fraction) }
+            onLockToggle = { toggleLock() }
             visibility = View.GONE
             isClickable = true
             setOnTouchListener { v, e -> panelTouch(v, e) }
@@ -230,6 +230,7 @@ class FloatService : Service() {
             closeAll()
         }
         refresh()
+        startTicker()
         scheduleFade()
     }
 
@@ -316,7 +317,7 @@ class FloatService : Service() {
             p.height = barH
             safeUpdate()
         }
-        stopTicker()
+        startTicker()
         scheduleFade()
     }
 
@@ -396,9 +397,15 @@ class FloatService : Service() {
         val lineIndex = Playback.lineIndex(lines, pos)
         val currentLyric = if (lines.isNotEmpty() && lineIndex >= 0) lines[lineIndex].text else ""
 
+        val timerText = if (TimerBox.running) "⏱ " + fmt((TimerBox.remaining() / 1000).toInt()) else ""
         bar?.apply {
             title = snap.title
-            artist = currentLyric.ifBlank { snap.artist }
+            val base = currentLyric.ifBlank { snap.artist }
+            val prefix = buildString {
+                if (locked) append("\uD83D\uDD12 ")
+                if (timerText.isNotEmpty()) append(timerText).append(" · ")
+            }
+            artist = prefix + base
             playing = snap.playing
             this.progress = progress
             invalidate()
@@ -417,20 +424,25 @@ class FloatService : Service() {
             playing = snap.playing,
             isBound = snap.bound,
             progressValue = progress,
-            time = "${fmt(pos)} / ${fmt(dur)}",
+            time = fmt(pos),
+            duration = fmt(dur),
             lines = lines,
             lineIndex = lineIndex,
             lineProgress = lineProgress,
             state = state,
-            rowsBound = MusicBox.songs.map { it.bound },
-            selectedIndex = MusicBox.index,
             letter = snap.appLetter
         )
+        big.setLocked(locked)
+        updateTrackNotification(snap)
+    }
 
-        val key = MusicBox.songs.joinToString("|") { (if (it.bound) "1" else "0") + it.id }
-        if (key != lastRowsKey) {
-            lastRowsKey = key
-            big.updateRows(MusicBox.songs.map { it.title }, MusicBox.songs.map { it.bound })
+    private fun updateTrackNotification(snap: Playback.Snap) {
+        val key = "${snap.title}|${snap.playing}|${snap.sourceLabel}"
+        if (key == lastNotiKey) return
+        lastNotiKey = key
+        runCatching {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.notify(NOTI_ID, buildNotification(snap))
         }
     }
 
@@ -441,17 +453,24 @@ class FloatService : Service() {
         return String.format("%02d:%02d", m, s)
     }
 
-    private fun selectSong(i: Int) {
-        val song = MusicBox.songs.getOrNull(i) ?: return
-        if (!song.bound) {
-            toast("「${song.title}」还没绑定音频")
-            openHome()
-            return
+    private fun seekTo(fraction: Float) {
+        val dur = Playback.snap(this).durationMs
+        if (dur <= 0) return
+        Playback.seekTo(this, (fraction * dur).toInt().coerceIn(0, dur))
+        handler.postDelayed({ refresh() }, 400)
+    }
+
+    private fun toggleLock() {
+        locked = !locked
+        Prefs.setLocked(this, locked)
+        panel?.setLocked(locked)
+        if (locked) {
+            handler.removeCallbacks(fadeOut)
+            restoreAlpha()
+        } else {
+            scheduleFade()
         }
-        Playback.preferOwn()
-        MusicBox.play(this, i)
-        refresh()
-        scheduleFade()
+        toast(if (locked) "已锁定位置，不会误拖" else "已解锁，可以拖动")
     }
 
     private fun openHome() {
@@ -461,6 +480,7 @@ class FloatService : Service() {
     // ------------------------------------------------------------------ 拖动 / 吸附
 
     private fun moveBy(dx: Float, dy: Float) {
+        if (locked) return
         val p = params ?: return
         dragging = true
         p.x = (p.x + dx).roundToInt()
@@ -478,6 +498,7 @@ class FloatService : Service() {
     }
 
     private fun snapToEdge() {
+        if (locked) return
         val p = params ?: return
         val w = if (expanded) panelW else barW
         val targetX = if (p.x + w / 2f < screenW / 2f) 0 else screenW - w
@@ -494,6 +515,10 @@ class FloatService : Service() {
     }
 
     private fun panelTouch(v: View, e: MotionEvent): Boolean {
+        if (locked) {
+            dragging = false
+            return false
+        }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downRawX = e.rawX
@@ -529,7 +554,7 @@ class FloatService : Service() {
 
     private fun scheduleFade() {
         handler.removeCallbacks(fadeOut)
-        if (expanded) return
+        if (expanded || locked) return
         handler.postDelayed(fadeOut, 6000)
     }
 
@@ -560,7 +585,7 @@ class FloatService : Service() {
         nm.createNotificationChannel(ch)
     }
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(snap: Playback.Snap? = null): Notification {
         val open = PendingIntent.getActivity(
             this, 0,
             Intent(this, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -574,9 +599,14 @@ class FloatService : Service() {
         val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID)
         else @Suppress("DEPRECATION") Notification.Builder(this)
 
+        val title = snap?.takeIf { it.external }?.title ?: "Muce 悬浮播放条"
+        val sub = snap?.takeIf { it.external }?.let {
+            "${it.sourceLabel} · ${if (it.playing) "播放中" else "已暂停"} · 点按展开歌词"
+        } ?: "点按展开歌词与计时器"
+
         return b.setSmallIcon(R.drawable.ic_stat_muce)
-            .setContentTitle("Muce 悬浮播放条")
-            .setContentText("常驻中 · 点按展开歌词与歌单")
+            .setContentTitle(title)
+            .setContentText(sub)
             .setContentIntent(open)
             .setOngoing(true)
             .setShowWhen(false)

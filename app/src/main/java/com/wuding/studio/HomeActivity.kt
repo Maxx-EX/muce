@@ -20,14 +20,11 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import com.wuding.studio.audio.MusicBox
-import com.wuding.studio.audio.MusicService
 import com.wuding.studio.audio.Playback
 import com.wuding.studio.audio.TimerBox
 import com.wuding.studio.audio.TimerService
 import com.wuding.studio.core.LyricRepo
 import com.wuding.studio.core.Prefs
-import com.wuding.studio.core.TrackRepo
 import com.wuding.studio.core.WudingCore
 import com.wuding.studio.floaty.FloatService
 import com.wuding.studio.media.ExternalPlayer
@@ -36,18 +33,15 @@ import com.wuding.studio.ui.CountdownView
 import com.wuding.studio.ui.FeatureCard
 import com.wuding.studio.ui.Fonts
 import com.wuding.studio.ui.NowPlayingCard
-import com.wuding.studio.ui.SongRowView
 import com.wuding.studio.ui.dp
 import com.wuding.studio.ui.dpi
 import java.util.Locale
 
-/** Muce 首页：播放卡 / 外部播放器 / 悬浮条 / 计时器 / 录屏 / 固定曲库 */
+/** Muce 首页：跟随外部播放器，只负责播放条 / 歌词 / 计时 / 录屏 */
 class HomeActivity : Activity() {
 
     companion object {
         private const val REQ_OVERLAY = 1001
-        private const val REQ_FOLDER = 1002
-        private const val REQ_AUDIO = 1003
         private const val REQ_REC = 1005
         private const val REQ_NOTI = 1006
         private const val REQ_LRC_FOLDER = 1007
@@ -59,20 +53,17 @@ class HomeActivity : Activity() {
     private lateinit var floatCard: FeatureCard
     private lateinit var timerCard: FeatureCard
     private lateinit var recCard: FeatureCard
-    private lateinit var playlist: LinearLayout
     private lateinit var footer: TextView
-    private lateinit var libraryHint: TextView
     private lateinit var extLetter: TextView
     private lateinit var extTitle: TextView
     private lateinit var extStatus: TextView
     private lateinit var extToggle: TextView
+    private lateinit var lrcStatus: TextView
 
     private val handler = Handler(Looper.getMainLooper())
-    private val rows = ArrayList<SongRowView>()
-    private var pendingBind = -1
     private var pendingLyricTitle = ""
 
-    private val musicListener: () -> Unit = { handler.post { refresh() } }
+    private val sourceListener: () -> Unit = { handler.post { refresh() } }
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -88,7 +79,6 @@ class HomeActivity : Activity() {
         setContentView(R.layout.activity_home)
 
         WudingCore.load(this)
-        MusicBox.init(this)
         ExternalPlayer.init(this)
 
         nowPlaying = findViewById(R.id.nowPlaying)
@@ -96,25 +86,21 @@ class HomeActivity : Activity() {
         floatCard = findViewById(R.id.floatCard)
         timerCard = findViewById(R.id.timerCard)
         recCard = findViewById(R.id.recCard)
-        playlist = findViewById(R.id.playlist)
         footer = findViewById(R.id.footer)
-        libraryHint = findViewById(R.id.libraryHint)
         extLetter = findViewById(R.id.extLetter)
         extTitle = findViewById(R.id.extTitle)
         extStatus = findViewById(R.id.extStatus)
         extToggle = findViewById(R.id.extToggle)
+        lrcStatus = findViewById(R.id.lrcStatus)
 
         nowPlaying.onToggle = {
-            Playback.toggle(this)
-            refresh()
+            if (Playback.toggle(this)) refresh() else needPlayer()
         }
         nowPlaying.onPrev = {
-            Playback.prev(this)
-            refresh()
+            if (Playback.prev(this)) refresh() else needSkip("上一首")
         }
         nowPlaying.onNext = {
-            Playback.next(this)
-            refresh()
+            if (Playback.next(this)) refresh() else needSkip("下一首")
         }
         nowPlaying.setOnLongClickListener {
             bindLyricForCurrent()
@@ -140,22 +126,21 @@ class HomeActivity : Activity() {
             onClick = { toggleRecord() }
         }
 
-        findViewById<View>(R.id.importFolder).setOnClickListener { pickFolder() }
-        findViewById<View>(R.id.lrcFolder).setOnClickListener { pickLrcFolder() }
         findViewById<View>(R.id.extRow).setOnClickListener { showExternalDialog() }
+        findViewById<View>(R.id.extPick).setOnClickListener { showExternalDialog() }
         extToggle.setOnClickListener { onExtToggle() }
+        findViewById<View>(R.id.lrcRow).setOnClickListener { pickLrcFolder() }
+        findViewById<View>(R.id.lrcPick).setOnClickListener { pickLrcFolder() }
 
-        footer.text = "Muce · 音乐跟着你走     ·     版本 v2.1"
+        footer.text = "Muce · 只跟随外部播放器     ·     版本 v2.2"
 
-        buildRows()
         refresh()
     }
 
     override fun onResume() {
         super.onResume()
-        MusicBox.reload(this)
-        MusicBox.addListener(musicListener)
-        ExternalPlayer.addListener(musicListener)
+        ExternalPlayer.addListener(sourceListener)
+        LyricRepo.addListener(sourceListener)
         runCatching { ExternalPlayer.refresh(this) }
         handler.post(ticker)
         refresh()
@@ -163,8 +148,8 @@ class HomeActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
-        MusicBox.removeListener(musicListener)
-        ExternalPlayer.removeListener(musicListener)
+        ExternalPlayer.removeListener(sourceListener)
+        LyricRepo.removeListener(sourceListener)
         handler.removeCallbacks(ticker)
     }
 
@@ -173,23 +158,7 @@ class HomeActivity : Activity() {
         super.onDestroy()
     }
 
-    // ------------------------------------------------------------------ 刷新界面
-
-    private fun buildRows() {
-        playlist.removeAllViews()
-        rows.clear()
-        TrackRepo.songs.forEachIndexed { i, song ->
-            val row = SongRowView(this)
-            row.bind(i + 1, song.title, song.subtitle(), song.bound, false, false)
-            row.onTap = { onSongTap(i) }
-            row.onLongTap = { bindAudio(i) }
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dpi(64f)
-            ).apply { topMargin = dpi(8f) }
-            playlist.addView(row, lp)
-            rows.add(row)
-        }
-    }
+    // ------------------------------------------------------------------ 刷新
 
     private fun refresh() {
         val snap = Playback.snap(this)
@@ -197,15 +166,12 @@ class HomeActivity : Activity() {
         val dur = snap.durationMs
         val progress = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
 
-        val boundCount = TrackRepo.songs.count { it.bound }
-        chip.text = "曲库 $boundCount/${TrackRepo.songs.size}"
-        libraryHint.text = if (boundCount == TrackRepo.songs.size) "全部就绪" else "长按曲目绑定音频"
-
         val lines = Playback.lines(this)
         val idx = Playback.lineIndex(lines, pos)
         val lyricText = when {
-            !snap.bound -> "♪ 这首歌还没绑定音频，点一下去绑定"
-            lines.isEmpty() -> "♪ ${snap.title} · 长按播放卡导入 .lrc 歌词"
+            !snap.external -> "♪ 打开酷狗概念版等播放器，Muce 自动接上"
+            lines.isEmpty() && Playback.lyricLoading(this) -> "♪ 歌词加载中…"
+            lines.isEmpty() -> "♪ ${snap.title} · 暂无歌词，可长按播放卡绑定 .lrc"
             idx >= 0 -> lines[idx].text
             else -> lines.firstOrNull()?.text ?: "♪ ${snap.title}"
         }
@@ -219,21 +185,17 @@ class HomeActivity : Activity() {
             time = fmt(pos),
             total = fmt(dur),
             state = when {
-                !snap.bound -> "· 待绑定音频"
+                !snap.external -> "· 等待播放器"
                 snap.playing -> "· ${snap.sourceLabel} · 正在播放"
                 else -> "· ${snap.sourceLabel} · 已暂停"
             },
-            bound = snap.bound
+            bound = snap.external
         )
 
-        rows.forEachIndexed { i, row ->
-            val s = TrackRepo.songs.getOrNull(i) ?: return@forEachIndexed
-            row.bind(
-                i + 1, s.title, s.subtitle(), s.bound,
-                !snap.external && i == MusicBox.index,
-                !snap.external && i == MusicBox.index && snap.playing
-            )
-        }
+        chip.text = if (Prefs.externalOn(this)) "跟随中" else "已暂停"
+        chip.setTextColor(
+            if (Prefs.externalOn(this)) 0xFFA9D8FF.toInt() else 0xFF7E8CA6.toInt()
+        )
 
         floatCard.value = if (FloatService.running) "运行中" else "未开启"
         floatCard.hint = if (FloatService.running) "点按关闭" else "点按开启"
@@ -251,73 +213,30 @@ class HomeActivity : Activity() {
         recCard.hint = if (RecorderService.recording) "点按结束并保存" else "点按开始录制"
 
         refreshExternalRow(snap)
+        refreshLrcRow()
     }
 
     private fun refreshExternalRow(snap: Playback.Snap) {
         val canRead = ExternalPlayer.canRead(this)
         val follow = Prefs.externalOn(this)
         extLetter.text = if (snap.external) snap.appLetter else "♪"
-        extTitle.text = if (snap.external) snap.sourceLabel else "外部播放器"
+        extTitle.text = if (snap.external) snap.sourceLabel else "音乐软件"
         extStatus.text = when {
-            !canRead -> "点此开启通知使用权，即可跟随酷狗概念版"
+            !canRead -> "点此授权通知使用权，即可跟随酷狗概念版"
             snap.external -> "${snap.title} · ${if (snap.playing) "播放中" else "已暂停"}"
             else -> "已授权 · 打开酷狗概念版等即可自动跟随"
         }
-        extToggle.text = if (follow) "跟随中" else "已暂停跟随"
+        extToggle.text = if (follow) "跟随中" else "已暂停"
         extToggle.setTextColor(if (follow) 0xFFA9D8FF.toInt() else 0xFF7E8CA6.toInt())
     }
 
-    // ------------------------------------------------------------------ 曲库
-
-    private fun onSongTap(i: Int) {
-        val song = TrackRepo.songs.getOrNull(i) ?: return
-        if (!song.bound) {
-            bindAudio(i)
-            return
+    private fun refreshLrcRow() {
+        val n = LyricRepo.scanFolderCount(this)
+        lrcStatus.text = when {
+            Playback.lyricLoading(this) -> "正在为当前歌获取歌词…"
+            n > 0 -> "歌词夹 · 已接入 $n 个 .lrc"
+            else -> "自动匹配 · 长按播放卡给当前歌绑 .lrc"
         }
-        Playback.preferOwn()
-        MusicBox.play(this, i)
-        MusicService.start(this)
-        Prefs.setLastIndex(this, i)
-        refresh()
-    }
-
-    private fun bindAudio(i: Int) {
-        pendingBind = i
-        val song = TrackRepo.songs.getOrNull(i)
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "audio/*"
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-        }
-        toast("为「${song?.title ?: "曲目"}」选择音频文件")
-        startActivityForResult(intent, REQ_AUDIO)
-    }
-
-    private fun pickFolder() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-        }
-        startActivityForResult(intent, REQ_FOLDER)
-    }
-
-    private fun pickLrcFolder() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-        }
-        startActivityForResult(intent, REQ_LRC_FOLDER)
-    }
-
-    private fun bindLyricForCurrent() {
-        val snap = Playback.snap(this)
-        pendingLyricTitle = snap.title
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-        }
-        toast("为「${snap.title}」选择 .lrc 歌词")
-        startActivityForResult(intent, REQ_LYRIC_TITLE)
     }
 
     // ------------------------------------------------------------------ 外部播放器
@@ -330,12 +249,12 @@ class HomeActivity : Activity() {
         val now = !Prefs.externalOn(this)
         Prefs.setExternalOn(this, now)
         if (now) runCatching { ExternalPlayer.refresh(this) }
-        toast(if (now) "已开启跟随外部播放器" else "已暂停跟随，改用 Muce 曲库")
+        toast(if (now) "已开启跟随" else "已暂停跟随")
         refresh()
     }
 
     private fun openNotificationAccess() {
-        toast("在列表里勾选「Muce」，酷狗概念版的歌就会自动接过来")
+        toast("在列表里勾选「Muce」，之后打开音乐软件放歌就会自动接上")
         startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
     }
 
@@ -356,42 +275,59 @@ class HomeActivity : Activity() {
             }
         }
         box.addView(TextView(this).apply {
-            text = "外部播放器"
+            text = "手动选择音乐软件"
             setTextColor(Color.WHITE)
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f)
             typeface = Fonts.medium
         })
         box.addView(TextView(this).apply {
-            text = "只读系统 MediaSession，音频仍在对方 App 里播放"
+            text = "点一下会先测试能不能读到它在放的歌，再锁定跟随"
             setTextColor(0xFF7E8CA6.toInt())
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 9.5f)
             setPadding(0, dpi(4f), 0, dpi(8f))
         })
 
         ExternalPlayer.targets.forEach { t ->
-            val alive = ExternalPlayer.availability(this, t.pkg)
             val pinned = Prefs.externalPkg(this) == t.pkg
-            val row = TextView(this).apply {
-                text = "${t.label}${if (alive) " · 在线" else " · 未运行"}${if (pinned) "  ✓" else ""}"
-                setTextColor(if (alive) Color.WHITE else 0xFF8C9AB4.toInt())
+            val name = TextView(this).apply {
+                text = "${t.label}${if (pinned) "  ✓ 当前" else ""}"
+                setTextColor(Color.WHITE)
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dpi(10f), dpi(10f), dpi(10f), dpi(10f))
+                typeface = Fonts.medium
+            }
+            val status = TextView(this).apply {
+                text = if (ExternalPlayer.availability(this@HomeActivity, t.pkg))
+                    "会话在线 · 点按测试并锁定" else "未运行 · 先打开它播一首"
+                setTextColor(0xFF8C9AB4.toInt())
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 9f)
+            }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dpi(10f), dpi(9f), dpi(10f), dpi(9f))
+                background = GradientDrawable().apply {
+                    setColor(if (pinned) 0x1F56E1FF else 0x0AFFFFFF)
+                    cornerRadius = dp(12f)
+                }
                 setOnClickListener {
-                    if (!alive) {
-                        toast("${t.label} 现在没有在播放，先打开它放一首再来")
-                        return@setOnClickListener
+                    val probe = ExternalPlayer.probe(this@HomeActivity, t.pkg)
+                    status.text = probe
+                    if (probe.contains("没检测") || probe.contains("没有通知") || probe.contains("但没读到")) {
+                        toast("${t.label}：$probe")
+                    } else {
+                        Prefs.setExternalOn(this@HomeActivity, true)
+                        ExternalPlayer.connectPinned(this@HomeActivity, t.pkg)
+                        toast("已锁定 ${t.label} · $probe")
+                        refresh()
                     }
-                    Prefs.setExternalOn(this@HomeActivity, true)
-                    ExternalPlayer.connectPinned(this@HomeActivity, t.pkg)
-                    toast("已锁定 ${t.label}，播放条会跟着它")
-                    dialog.dismiss()
-                    refresh()
                 }
             }
+            row.addView(name)
+            row.addView(status, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dpi(2f) })
             box.addView(row, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dpi(4f) })
+            ).apply { topMargin = dpi(5f) })
         }
 
         val auto = TextView(this).apply {
@@ -408,6 +344,7 @@ class HomeActivity : Activity() {
                 Prefs.setExternalPkg(this@HomeActivity, null)
                 Prefs.setExternalOn(this@HomeActivity, true)
                 runCatching { ExternalPlayer.refresh(this@HomeActivity) }
+                toast("已恢复自动选择")
                 dialog.dismiss()
                 refresh()
             }
@@ -419,9 +356,44 @@ class HomeActivity : Activity() {
         dialog.setContentView(box)
         dialog.window?.let { w ->
             w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            w.setLayout(dpi(300f), WindowManager.LayoutParams.WRAP_CONTENT)
+            w.setLayout(dpi(304f), WindowManager.LayoutParams.WRAP_CONTENT)
         }
         dialog.show()
+    }
+
+    private fun needPlayer() {
+        toast("还没有接上播放器：打开酷狗概念版等放一首，或先授权通知使用权")
+        refresh()
+    }
+
+    private fun needSkip(what: String) {
+        if (!Playback.useExternal(this)) needPlayer()
+        else toast("这个播放器不支持$what，请在它自己的界面里切")
+    }
+
+    // ------------------------------------------------------------------ 歌词
+
+    private fun pickLrcFolder() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        startActivityForResult(intent, REQ_LRC_FOLDER)
+    }
+
+    private fun bindLyricForCurrent() {
+        val snap = Playback.snap(this)
+        if (!snap.external) {
+            needPlayer()
+            return
+        }
+        pendingLyricTitle = snap.title
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        toast("为「${snap.title}」选择 .lrc 歌词")
+        startActivityForResult(intent, REQ_LYRIC_TITLE)
     }
 
     // ------------------------------------------------------------------ 悬浮条
@@ -453,7 +425,6 @@ class HomeActivity : Activity() {
     private fun showTimerDialog() {
         val dialog = Dialog(this)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dialog.setCanceledOnTouchOutside(true)
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -470,7 +441,6 @@ class HomeActivity : Activity() {
             setTextColor(Color.WHITE)
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18f)
             typeface = Fonts.medium
-            letterSpacing = 0.08f
         })
 
         val dial = CountdownView(this)
@@ -483,23 +453,19 @@ class HomeActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        val presetButtons = ArrayList<TextView>()
         listOf(5, 15, 25, 45).forEach { m ->
             val b = TextView(this).apply {
                 text = "${m}分"
-                setTextColor(0xFF7E8CA6.toInt())
+                setTextColor(0xFF8C9AB4.toInt())
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10.5f)
                 gravity = Gravity.CENTER
                 background = GradientDrawable().apply {
                     setColor(0x1A56E1FF)
                     cornerRadius = dp(10f)
-                    setStroke(dpi(0.8f), 0x4056E1FF)
                 }
                 setOnClickListener {
                     TimerBox.reset(m * 60_000L)
                     Prefs.setTimerPreset(this@HomeActivity, m * 60)
-                    presetButtons.forEach { it.setTextColor(0xFF7E8CA6.toInt()) }
-                    setTextColor(0xFF56E1FF.toInt())
                     syncDial(dial)
                     refresh()
                 }
@@ -507,7 +473,6 @@ class HomeActivity : Activity() {
             presetsRow.addView(b, LinearLayout.LayoutParams(dpi(58f), dpi(32f)).apply {
                 marginStart = dpi(5f); marginEnd = dpi(5f)
             })
-            presetButtons.add(b)
         }
         content.addView(presetsRow, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -560,17 +525,13 @@ class HomeActivity : Activity() {
                     TimerBox.finished -> "再来一次"
                     else -> "开始"
                 }
-                if (dialog.isShowing) handler.postDelayed(this, 400) else dismissDialog(dialog)
+                if (dialog.isShowing) handler.postDelayed(this, 400)
             }
         }
         dialog.setOnDismissListener { handler.removeCallbacks(sync) }
         dialog.show()
         syncDial(dial)
         handler.post(sync)
-    }
-
-    private fun dismissDialog(dialog: Dialog) {
-        runCatching { if (dialog.isShowing) dialog.dismiss() }
     }
 
     private fun syncDial(dial: CountdownView) {
@@ -590,9 +551,7 @@ class HomeActivity : Activity() {
             GradientDrawable.Orientation.LEFT_RIGHT,
             if (primary) intArrayOf(0xFF56E1FF.toInt(), 0xFF6B8CFF.toInt())
             else intArrayOf(0x1AFFFFFF, 0x14FFFFFF)
-        ).apply {
-            cornerRadius = dp(21f)
-        }
+        ).apply { cornerRadius = dp(21f) }
     }
 
     // ------------------------------------------------------------------ 录屏
@@ -610,12 +569,11 @@ class HomeActivity : Activity() {
     }
 
     private fun askNotification() {
-        if (Build.VERSION.SDK_INT >= 33) {
-            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
-                android.content.pm.PackageManager.PERMISSION_GRANTED
-            ) {
-                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTI)
-            }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTI)
         }
     }
 
@@ -633,18 +591,6 @@ class HomeActivity : Activity() {
                 }
                 handler.postDelayed({ refresh() }, 600)
             }
-            REQ_FOLDER -> {
-                val uri = data?.data ?: return
-                runCatching {
-                    contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                TrackRepo.bindFolder(this, uri)
-                MusicBox.reload(this)
-                buildRows()
-                refresh()
-                val folder = TrackRepo.folderName(this) ?: "已选文件夹"
-                toast("已接入「$folder」，自动匹配 ${TrackRepo.songs.count { it.bound }}/${TrackRepo.songs.size} 首")
-            }
             REQ_LRC_FOLDER -> {
                 val uri = data?.data ?: return
                 runCatching {
@@ -652,22 +598,8 @@ class HomeActivity : Activity() {
                 }
                 LyricRepo.setFolder(this, uri)
                 val n = LyricRepo.scanFolderCount(this)
-                toast("歌词夹已接入，找到 $n 个 .lrc；歌名对上会自动滚动")
+                toast("歌词夹已接入，找到 $n 个 .lrc")
                 refresh()
-            }
-            REQ_AUDIO -> {
-                val i = pendingBind
-                val uri = data?.data
-                if (i >= 0 && uri != null) {
-                    runCatching {
-                        contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    TrackRepo.bind(this, TrackRepo.songs[i].id, uri)
-                    MusicBox.reload(this)
-                    refresh()
-                    toast("已绑定「${TrackRepo.songs[i].title}」")
-                }
-                pendingBind = -1
             }
             REQ_LYRIC_TITLE -> {
                 val uri = data?.data

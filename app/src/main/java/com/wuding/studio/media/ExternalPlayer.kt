@@ -184,12 +184,32 @@ object ExternalPlayer {
         else c.transportControls.play()
     }
 
-    fun next() {
-        runCatching { controller?.transportControls?.skipToNext() }
+    /** 下一首：支持才下发，不支持返回 false 让界面给提示 */
+    fun skipNext(): Boolean {
+        val c = controller ?: return false
+        val actions = c.playbackState?.actions ?: 0L
+        if (actions != 0L && actions and PlaybackState.ACTION_SKIP_TO_NEXT == 0L) return false
+        runCatching { c.transportControls.skipToNext() }
+        return true
     }
 
-    fun prev() {
-        runCatching { controller?.transportControls?.skipToPrevious() }
+    fun skipPrev(): Boolean {
+        val c = controller ?: return false
+        val actions = c.playbackState?.actions ?: 0L
+        if (actions != 0L && actions and PlaybackState.ACTION_SKIP_TO_PREVIOUS == 0L) return false
+        runCatching { c.transportControls.skipToPrevious() }
+        return true
+    }
+
+    /** 手动选择时的连通性测试：返回一句人话，不做副作用 */
+    fun probe(ctx: Context, pkg: String): String {
+        if (!canRead(ctx)) return "还没有通知使用权"
+        val c = find(ctx, pkg) ?: return "没检测到会话，先在这个 App 里播一首"
+        val meta = c.metadata ?: return "检测到会话，但没读到歌名"
+        val title = meta.getString(MediaMetadata.METADATA_KEY_TITLE)?.takeIf { it.isNotBlank() } ?: "未知歌曲"
+        val artist = meta.getString(MediaMetadata.METADATA_KEY_ARTIST)?.takeIf { it.isNotBlank() } ?: "未知歌手"
+        val playing = c.playbackState?.state == PlaybackState.STATE_PLAYING
+        return "$title · $artist · ${if (playing) "播放中" else "已暂停"}"
     }
 
     fun seekTo(ms: Int) {

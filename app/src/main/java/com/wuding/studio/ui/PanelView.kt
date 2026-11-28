@@ -6,16 +6,18 @@ import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
+import com.wuding.studio.audio.TimerBox
+import com.wuding.studio.audio.TimerService
 import com.wuding.studio.core.Lrc
 
 /**
- * 展开大窗：盘面 + 歌名 + 歌词/歌单两个页签 + 进度 + 控制键。
- * 只做音乐，不掺别的功能。
+ * 展开大窗：盘面 + 歌名 + 歌词（动效）/ 计时器两个页签 + 可拖动进度条 + 控制键。
+ * 只做音乐与计时，不掺别的功能。
  */
 class PanelView(context: Context) : LinearLayout(context) {
 
@@ -29,31 +31,39 @@ class PanelView(context: Context) : LinearLayout(context) {
     var onNext: (() -> Unit)? = null
     var onMinimize: (() -> Unit)? = null
     var onClose: (() -> Unit)? = null
-    var onSongClick: ((Int) -> Unit)? = null
-    var onNeedBind: ((Int) -> Unit)? = null
+    var onSeek: ((Float) -> Unit)? = null
+    var onLockToggle: (() -> Unit)? = null
 
     private val disc = DiscView(context)
     private val titleView = tv("Muce", 14.5f, Color.WHITE, true)
     private val artistView = tv("等待播放", 10f, 0xFF8C9AB4.toInt())
     private val stateView = tv("· 就绪", 9f, 0xFF8C9AB4.toInt())
-    private val timeView = tv("00:00 / 00:00", 9f, 0xFF8C9AB4.toInt())
+    private val timeLeftView = tv("00:00", 9f, 0xFF8C9AB4.toInt())
+    private val timeRightView = tv("00:00", 9f, 0xFF8C9AB4.toInt())
 
     private val lyric = LyricFlowView(context)
 
+    private val timerPage = LinearLayout(context)
+    private val dial = CountdownView(context)
+    private val timerState = tv("计时器", 9.5f, 0xFF8C9AB4.toInt())
+    private val timerStart = tv("开始", 10.5f, Color.WHITE, true)
+    private val timerReset = tv("重置", 10.5f, 0xFF8C9AB4.toInt())
+    private val presetViews = ArrayList<TextView>()
+
     private val progress = ProgressLine(context)
+    private val seekArea = FrameLayout(context)
     private val playBtn = IconButton(context).apply { kind = IconButton.Kind.PLAY; bubbleColor = 0x3A56E1FF; tint = Color.WHITE }
     private val prevBtn = IconButton(context).apply { kind = IconButton.Kind.PREV; tint = 0xFFC6D6EA.toInt() }
     private val nextBtn = IconButton(context).apply { kind = IconButton.Kind.NEXT; tint = 0xFFC6D6EA.toInt() }
+    private val lockBtn = IconButton(context).apply { kind = IconButton.Kind.UNLOCK; tint = 0xFF9FB4CE.toInt() }
 
     private val lyricTab = tv("歌词", 10f, Color.WHITE, true)
-    private val listTab = tv("歌单", 10f, 0xFF8C9AB4.toInt())
-    private val scroll = ScrollView(context)
-    private val listBox = LinearLayout(context)
-    private val rows = ArrayList<TextView>()
+    private val timerTab = tv("计时", 10f, 0xFF8C9AB4.toInt())
 
     private var tab = 0
-    private var rowsState: List<Boolean> = emptyList()
-    private var selected = 0
+    private var locked = false
+    private var seeking = false
+    private var prog = 0f
 
     init {
         orientation = VERTICAL
@@ -65,6 +75,7 @@ class PanelView(context: Context) : LinearLayout(context) {
             setStroke(dpi(1f), 0x3D7CE1FF)
         }
         elevation = dp(18f)
+        isClickable = true
 
         // 头部
         val header = LinearLayout(context).apply {
@@ -77,6 +88,8 @@ class PanelView(context: Context) : LinearLayout(context) {
         }, LinearLayout.LayoutParams(dpi(5f), dpi(5f)).apply { marginStart = dpi(7f) })
         header.addView(stateView, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dpi(5f) })
         header.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+
+        lockBtn.onClick = { onLockToggle?.invoke() }
         val minBtn = IconButton(context).apply {
             kind = IconButton.Kind.MINIMIZE
             tint = 0xFF9FB4CE.toInt()
@@ -87,7 +100,8 @@ class PanelView(context: Context) : LinearLayout(context) {
             tint = 0xFF9FB4CE.toInt()
             onClick = { onClose?.invoke() }
         }
-        header.addView(minBtn, LinearLayout.LayoutParams(dpi(30f), dpi(30f)))
+        header.addView(lockBtn, LinearLayout.LayoutParams(dpi(30f), dpi(30f)))
+        header.addView(minBtn, LinearLayout.LayoutParams(dpi(30f), dpi(30f)).apply { marginStart = dpi(2f) })
         header.addView(closeBtn, LinearLayout.LayoutParams(dpi(30f), dpi(30f)).apply { marginStart = dpi(2f) })
         addView(header, LinearLayout.LayoutParams(MATCH, WRAP))
 
@@ -108,24 +122,45 @@ class PanelView(context: Context) : LinearLayout(context) {
         infoRow.addView(info, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dpi(12f) })
         addView(infoRow, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dpi(12f) })
 
-        // 歌词区（会动的五行窗口）
-        addView(lyric, LinearLayout.LayoutParams(MATCH, dpi(96f)).apply { topMargin = dpi(8f) })
+        // 歌词页
+        addView(lyric, LinearLayout.LayoutParams(MATCH, dpi(124f)).apply { topMargin = dpi(6f) })
 
-        // 歌单
-        scroll.isVerticalScrollBarEnabled = false
-        scroll.overScrollMode = View.OVER_SCROLL_NEVER
-        listBox.orientation = VERTICAL
-        scroll.addView(listBox)
-        scroll.visibility = View.GONE
-        addView(scroll, LinearLayout.LayoutParams(MATCH, dpi(96f)).apply { topMargin = dpi(8f) })
+        // 计时页
+        buildTimerPage()
+        addView(timerPage, LinearLayout.LayoutParams(MATCH, dpi(124f)).apply { topMargin = dpi(6f) })
 
-        // 进度
-        addView(progress, LinearLayout.LayoutParams(MATCH, dpi(2f)).apply { topMargin = dpi(10f) })
+        // 进度条（可拖动 seek）
+        seekArea.isClickable = true
+        seekArea.addView(progress, FrameLayout.LayoutParams(MATCH, dpi(2f), Gravity.CENTER_VERTICAL))
+        seekArea.setOnTouchListener { _, e ->
+            val frac = (e.x / width.toFloat()).coerceIn(0f, 1f)
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    seeking = true
+                    prog = frac
+                    progress.progress = frac
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    prog = frac
+                    progress.progress = frac
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    seeking = false
+                    onSeek?.invoke(frac)
+                    true
+                }
+                else -> false
+            }
+        }
+        addView(seekArea, LinearLayout.LayoutParams(MATCH, dpi(20f)).apply { topMargin = dpi(2f) })
+
         val timeRow = LinearLayout(context).apply { orientation = HORIZONTAL }
-        timeRow.addView(timeView)
+        timeRow.addView(timeLeftView)
         timeRow.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-        timeRow.addView(tv("拖动标题可移动", 8.5f, 0xFF5C6B82.toInt()))
-        addView(timeRow, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dpi(5f) })
+        timeRow.addView(timeRightView)
+        addView(timeRow, LinearLayout.LayoutParams(MATCH, WRAP))
 
         // 控制键
         val ctrl = LinearLayout(context).apply {
@@ -138,7 +173,7 @@ class PanelView(context: Context) : LinearLayout(context) {
         ctrl.addView(prevBtn, LinearLayout.LayoutParams(dpi(38f), dpi(38f)))
         ctrl.addView(playBtn, LinearLayout.LayoutParams(dpi(50f), dpi(50f)).apply { marginStart = dpi(16f); marginEnd = dpi(16f) })
         ctrl.addView(nextBtn, LinearLayout.LayoutParams(dpi(38f), dpi(38f)))
-        addView(ctrl, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dpi(6f) })
+        addView(ctrl, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dpi(4f) })
 
         // 页签
         val tabs = LinearLayout(context).apply {
@@ -146,12 +181,85 @@ class PanelView(context: Context) : LinearLayout(context) {
             gravity = Gravity.CENTER
         }
         styleTab(lyricTab, true)
-        styleTab(listTab, false)
+        styleTab(timerTab, false)
         lyricTab.setOnClickListener { switchTab(0) }
-        listTab.setOnClickListener { switchTab(1) }
+        timerTab.setOnClickListener { switchTab(1) }
         tabs.addView(lyricTab, LinearLayout.LayoutParams(dpi(60f), dpi(26f)).apply { marginEnd = dpi(8f) })
-        tabs.addView(listTab, LinearLayout.LayoutParams(dpi(60f), dpi(26f)))
-        addView(tabs, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dpi(6f) })
+        tabs.addView(timerTab, LinearLayout.LayoutParams(dpi(60f), dpi(26f)))
+        addView(tabs, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dpi(4f) })
+    }
+
+    private fun buildTimerPage() {
+        timerPage.orientation = HORIZONTAL
+        timerPage.gravity = Gravity.CENTER_VERTICAL
+
+        dial.setOnClickListener {
+            if (TimerBox.running) TimerBox.pause() else {
+                if (TimerBox.remaining() <= 0L) TimerBox.clear()
+                TimerBox.start(context)
+            }
+            refreshTimer()
+        }
+        timerPage.addView(dial, LinearLayout.LayoutParams(dpi(108f), dpi(108f)))
+
+        val right = LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        right.addView(timerState)
+
+        val presets = LinearLayout(context).apply { orientation = HORIZONTAL }
+        listOf(5, 15, 25, 45).forEach { m ->
+            val b = tv("${m}′", 9.5f, 0xFF8C9AB4.toInt())
+            b.gravity = Gravity.CENTER
+            b.background = GradientDrawable().apply {
+                setColor(0x14FFFFFF)
+                cornerRadius = dp(9f)
+            }
+            b.setOnClickListener {
+                TimerBox.reset(m * 60_000L)
+                refreshTimer()
+            }
+            presets.addView(b, LinearLayout.LayoutParams(dpi(36f), dpi(24f)).apply { marginEnd = dpi(5f) })
+            presetViews.add(b)
+        }
+        right.addView(presets, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dpi(5f) })
+
+        val btns = LinearLayout(context).apply { orientation = HORIZONTAL }
+        stylePill(timerStart, true)
+        stylePill(timerReset, false)
+        timerStart.setOnClickListener {
+            if (TimerBox.running) {
+                TimerBox.pause()
+                TimerService.stop(context)
+            } else {
+                if (TimerBox.remaining() <= 0L) TimerBox.clear()
+                TimerBox.start(context)
+            }
+            refreshTimer()
+        }
+        timerReset.setOnClickListener {
+            TimerBox.clear()
+            TimerService.stop(context)
+            refreshTimer()
+        }
+        btns.addView(timerStart, LinearLayout.LayoutParams(dpi(62f), dpi(28f)).apply { marginEnd = dpi(6f) })
+        btns.addView(timerReset, LinearLayout.LayoutParams(dpi(48f), dpi(28f)))
+        right.addView(btns, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dpi(6f) })
+
+        timerPage.addView(right, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dpi(10f) })
+        timerPage.visibility = View.GONE
+    }
+
+    private fun stylePill(v: TextView, primary: Boolean) {
+        v.gravity = Gravity.CENTER
+        v.typeface = if (primary) Fonts.medium else Fonts.regular
+        v.setTextColor(if (primary) Color.WHITE else 0xFF8C9AB4.toInt())
+        v.background = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            if (primary) intArrayOf(0xFF56E1FF.toInt(), 0xFF6B8CFF.toInt())
+            else intArrayOf(0x1AFFFFFF, 0x14FFFFFF)
+        ).apply { cornerRadius = dp(14f) }
     }
 
     private fun styleTab(v: TextView, active: Boolean) {
@@ -169,9 +277,10 @@ class PanelView(context: Context) : LinearLayout(context) {
         if (tab == t) return
         tab = t
         lyric.visibility = if (t == 0) View.VISIBLE else View.GONE
-        scroll.visibility = if (t == 1) View.VISIBLE else View.GONE
+        timerPage.visibility = if (t == 1) View.VISIBLE else View.GONE
         styleTab(lyricTab, t == 0)
-        styleTab(listTab, t == 1)
+        styleTab(timerTab, t == 1)
+        if (t == 1) refreshTimer()
     }
 
     fun bind(
@@ -181,12 +290,11 @@ class PanelView(context: Context) : LinearLayout(context) {
         isBound: Boolean,
         progressValue: Float,
         time: String,
+        duration: String,
         lines: List<Lrc.Line>,
         lineIndex: Int,
         lineProgress: Float,
         state: String,
-        rowsBound: List<Boolean>,
-        selectedIndex: Int,
         letter: String
     ) {
         titleView.text = title
@@ -195,56 +303,45 @@ class PanelView(context: Context) : LinearLayout(context) {
         disc.glyph = letter
         disc.spinning = playing
         disc.progress = progressValue
-        progress.progress = progressValue
-        timeView.text = time
+        if (!seeking) {
+            prog = progressValue
+            progress.progress = progressValue
+        }
+        timeLeftView.text = time
+        timeRightView.text = duration
         playBtn.kind = if (playing) IconButton.Kind.PAUSE else IconButton.Kind.PLAY
 
         lyric.setLyrics(lines)
         lyric.update(lineIndex, lineProgress, playing)
-
-        if (rowsState != rowsBound || rows.isEmpty()) buildRows(rowsBound)
-        highlight(selectedIndex)
+        refreshTimer()
     }
 
-    private fun buildRows(bound: List<Boolean>) {
-        rowsState = bound
-        listBox.removeAllViews()
-        rows.clear()
-        for (i in bound.indices) {
-            val row = tv("", 10.5f, 0xFFB9C9DD.toInt())
-            row.maxLines = 1
-            row.ellipsize = TextUtils.TruncateAt.END
-            row.gravity = Gravity.CENTER_VERTICAL
-            row.setPadding(dpi(8f), 0, dpi(8f), 0)
-            row.setOnClickListener { onSongClick?.invoke(i) }
-            listBox.addView(row, LinearLayout.LayoutParams(MATCH, dpi(28f)))
-            rows.add(row)
-        }
+    fun setLocked(value: Boolean) {
+        locked = value
+        lockBtn.kind = if (value) IconButton.Kind.LOCK else IconButton.Kind.UNLOCK
+        lockBtn.tint = if (value) 0xFF56E1FF.toInt() else 0xFF9FB4CE.toInt()
+        lockBtn.alpha = if (value) 1f else 0.75f
     }
 
-    fun updateRows(titles: List<String>, bound: List<Boolean>) {
-        if (rows.size != titles.size) buildRows(bound)
-        rowsState = bound
-        for (i in rows.indices) {
-            val mark = if (bound.getOrElse(i) { false }) "●" else "○"
-            rows[i].text = String.format("%02d  %s  %s", i + 1, titles.getOrElse(i) { "" }, mark)
-            rows[i].setTextColor(if (bound.getOrElse(i) { false }) 0xFFB9C9DD.toInt() else 0xFF66758C.toInt())
-        }
-    }
+    fun isLocked(): Boolean = locked
 
-    private fun highlight(index: Int) {
-        selected = index
-        for (i in rows.indices) {
-            val active = i == index
-            rows[i].background = if (active) GradientDrawable().apply {
-                cornerRadius = dp(8f)
-                setColor(0x2456E1FF)
-            } else null
-            rows[i].typeface = if (active) Fonts.medium else Fonts.regular
-            if (rows[i].text?.contains('●') == true) {
-                rows[i].setTextColor(if (active) Color.WHITE else 0xFFB9C9DD.toInt())
-            }
+    fun refreshTimer() {
+        dial.totalMs = TimerBox.totalMs
+        dial.remainingMs = TimerBox.remaining()
+        dial.running = TimerBox.running
+        dial.finished = TimerBox.finished
+        timerStart.text = when {
+            TimerBox.running -> "暂停"
+            TimerBox.finished -> "再来"
+            else -> "开始"
         }
+        timerState.text = when {
+            TimerBox.finished -> "时间到 · 再来一轮"
+            TimerBox.running -> "倒计时中"
+            TimerBox.remaining() != TimerBox.totalMs -> "已暂停"
+            else -> "计时器"
+        }
+        timerState.setTextColor(if (TimerBox.running) 0xFF5CF2C0.toInt() else 0xFF8C9AB4.toInt())
     }
 
     private fun tv(text: String, size: Float, color: Int, bold: Boolean = false): TextView =
