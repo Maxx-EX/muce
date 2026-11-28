@@ -206,7 +206,7 @@ class FloatService : Service() {
             return START_NOT_STICKY
         }
         if (root == null && !recordHidden) showBar()
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     override fun onDestroy() {
@@ -227,6 +227,17 @@ class FloatService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    /** 从最近任务划掉后，如果用户还开着悬浮条，尝试把前台服务拉回来 */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (Prefs.floatOn(this) && android.provider.Settings.canDrawOverlays(this)) {
+            runCatching {
+                val i = Intent(this, FloatService::class.java).setAction(ACTION_START)
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+            }
+        }
+        super.onTaskRemoved(rootIntent)
+    }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -519,42 +530,46 @@ class FloatService : Service() {
             }
         }
 
-        val big = panel ?: return
-        val lineProgress = Playback.lineProgress(lines, lineIndex, pos - Prefs.lyricOffset(this))
-        val state = when {
-            !snap.bound -> "· 待绑定"
-            snap.playing -> "· ${snap.sourceLabel} · 播放中"
-            else -> "· ${snap.sourceLabel} · 已暂停"
-        }
-        big.bind(
-            title = snap.title,
-            artist = snap.artist,
-            playing = snap.playing,
-            isBound = snap.bound,
-            progressValue = progress,
-            time = fmt(pos),
-            duration = fmt(dur),
-            lines = lines,
-            lineIndex = lineIndex,
-            lineProgress = lineProgress,
-            state = state,
-            letter = snap.appLetter
-        )
-        big.setLocked(locked)
-        big.setRecording(RecorderBus.recording)
-        big.setLyricHint(
-            when {
-                lines.isNotEmpty() -> ""
-                Playback.lyricLoading(this) -> "♪ 歌词加载中…"
-                else -> "♪ 暂无歌词 · 可在首页长按播放卡绑定 .lrc"
-            }
-        )
+        if (expanded) {
+            val big = panel
+            if (big != null) {
+                val lineProgress = Playback.lineProgress(lines, lineIndex, pos - Prefs.lyricOffset(this))
+                val state = when {
+                    !snap.bound -> "· 待绑定"
+                    snap.playing -> "· ${snap.sourceLabel} · 播放中"
+                    else -> "· ${snap.sourceLabel} · 已暂停"
+                }
+                big.bind(
+                    title = snap.title,
+                    artist = snap.artist,
+                    playing = snap.playing,
+                    isBound = snap.bound,
+                    progressValue = progress,
+                    time = fmt(pos),
+                    duration = fmt(dur),
+                    lines = lines,
+                    lineIndex = lineIndex,
+                    lineProgress = lineProgress,
+                    state = state,
+                    letter = snap.appLetter
+                )
+                big.setLocked(locked)
+                big.setRecording(RecorderBus.recording)
+                big.setLyricHint(
+                    when {
+                        lines.isNotEmpty() -> ""
+                        Playback.lyricLoading(this) -> "♪ 歌词加载中…"
+                        else -> "♪ 暂无歌词 · 可在首页长按播放卡绑定 .lrc"
+                    }
+                )
 
-        val now = SystemClock.uptimeMillis()
-        if (expanded && snap.bound && now - lastQueueAt > 1200) {
-            lastQueueAt = now
-            val q = Playback.queue().take(60)
-            if (q.isNotEmpty()) big.setQueue(q, Playback.currentQueueIndex(q))
+                val now = SystemClock.uptimeMillis()
+                if (snap.bound && now - lastQueueAt > 1500) {
+                    lastQueueAt = now
+                    val q = Playback.queue().take(60)
+                    if (q.isNotEmpty()) big.setQueue(q, Playback.currentQueueIndex(q))
+                }
+            }
         }
 
         updateTrackNotification(snap)

@@ -135,7 +135,7 @@ class HomeActivity : Activity() {
         findViewById<View>(R.id.lrcRow).setOnClickListener { pickLrcFolder() }
         findViewById<View>(R.id.lrcPick).setOnClickListener { pickLrcFolder() }
 
-        footer.text = "Muce · 只跟随外部播放器     ·     版本 v2.3.0"
+        footer.text = "Muce · 只跟随外部播放器     ·     版本 v2.3.1"
 
         findViewById<View>(R.id.settingsBtn).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))

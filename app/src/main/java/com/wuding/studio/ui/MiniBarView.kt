@@ -210,6 +210,19 @@ class MiniBarView @JvmOverloads constructor(
             )
         }
 
+        // 已锁定的小锁标记
+        if (locked && holdProgress <= 0f) {
+            val lx = width - context.dp(13f)
+            val ly = context.dp(8f)
+            iconPaint.style = Paint.Style.FILL
+            iconPaint.color = 0xFF9BE9FF.toInt()
+            canvas.drawRoundRect(RectF(lx - context.dp(3f), ly, lx + context.dp(3f), ly + context.dp(5f)), 1.5f, 1.5f, iconPaint)
+            stroke.color = 0xFF9BE9FF.toInt()
+            stroke.strokeWidth = context.dp(1.1f)
+            canvas.drawArc(RectF(lx - context.dp(2.2f), ly - context.dp(3.6f), lx + context.dp(2.2f), ly + context.dp(1.2f)), 180f, 180f, false, stroke)
+            iconPaint.color = Color.WHITE
+        }
+
         // 长按锁环
         if (holdProgress > 0f) {
             stroke.color = 0xFF56E1FF.toInt()

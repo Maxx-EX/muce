@@ -32,7 +32,8 @@ object Playback {
     private fun scan(ctx: Context) {
         if (!Prefs.externalOn(ctx)) return
         val now = System.currentTimeMillis()
-        if (now - lastScan < 2500) return
+        val connected = ExternalPlayer.snapshot() != null
+        if (now - lastScan < if (connected) 4000 else 2000) return
         lastScan = now
         ExternalPlayer.refreshAsync(ctx.applicationContext)
     }

@@ -23,13 +23,16 @@ class DiscView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     var spinning: Boolean = true
-        set(v) { field = v; invalidate() }
+        set(v) { if (field != v) { field = v; invalidate() } }
 
     var progress: Float = 0f
-        set(v) { field = v.coerceIn(0f, 1f); invalidate() }
+        set(v) {
+            val c = v.coerceIn(0f, 1f)
+            if (field != c) { field = c; invalidate() }
+        }
 
     var glyph: String = "M"
-        set(v) { field = v; invalidate() }
+        set(v) { if (field != v) { field = v; invalidate() } }
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
