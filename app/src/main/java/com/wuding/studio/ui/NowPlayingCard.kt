@@ -10,7 +10,10 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /** 首页主播放卡：盘面 + 歌名 + 当前歌词 + 进度 + 控制键 */
-class NowPlayingCard(context: Context) : LinearLayout(context) {
+class NowPlayingCard @JvmOverloads constructor(
+    context: Context,
+    attrs: android.util.AttributeSet? = null
+) : LinearLayout(context, attrs) {
 
     var onToggle: (() -> Unit)? = null
     var onPrev: (() -> Unit)? = null

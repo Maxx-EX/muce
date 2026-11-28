@@ -11,6 +11,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.wuding.studio.core.Lrc
 
 /**
  * 展开大窗：盘面 + 歌名 + 歌词/歌单两个页签 + 进度 + 控制键。
@@ -37,10 +38,7 @@ class PanelView(context: Context) : LinearLayout(context) {
     private val stateView = tv("· 就绪", 9f, 0xFF8C9AB4.toInt())
     private val timeView = tv("00:00 / 00:00", 9f, 0xFF8C9AB4.toInt())
 
-    private val lyricBlock = LinearLayout(context)
-    private val lyricPrev = tv("", 10f, 0xFF66758C.toInt())
-    private val lyricCur = tv("暂无歌词", 13.5f, Color.WHITE, true)
-    private val lyricNext = tv("", 10f, 0xFF66758C.toInt())
+    private val lyric = LyricFlowView(context)
 
     private val progress = ProgressLine(context)
     private val playBtn = IconButton(context).apply { kind = IconButton.Kind.PLAY; bubbleColor = 0x3A56E1FF; tint = Color.WHITE }
@@ -110,19 +108,8 @@ class PanelView(context: Context) : LinearLayout(context) {
         infoRow.addView(info, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dpi(12f) })
         addView(infoRow, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dpi(12f) })
 
-        // 歌词区
-        lyricBlock.orientation = VERTICAL
-        lyricBlock.gravity = Gravity.CENTER_VERTICAL
-        lyricPrev.maxLines = 1
-        lyricPrev.ellipsize = TextUtils.TruncateAt.END
-        lyricCur.maxLines = 1
-        lyricCur.ellipsize = TextUtils.TruncateAt.END
-        lyricNext.maxLines = 1
-        lyricNext.ellipsize = TextUtils.TruncateAt.END
-        lyricBlock.addView(lyricPrev, LinearLayout.LayoutParams(MATCH, WRAP))
-        lyricBlock.addView(lyricCur, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dpi(5f) })
-        lyricBlock.addView(lyricNext, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dpi(5f) })
-        addView(lyricBlock, LinearLayout.LayoutParams(MATCH, dpi(96f)).apply { topMargin = dpi(8f) })
+        // 歌词区（会动的五行窗口）
+        addView(lyric, LinearLayout.LayoutParams(MATCH, dpi(96f)).apply { topMargin = dpi(8f) })
 
         // 歌单
         scroll.isVerticalScrollBarEnabled = false
@@ -181,7 +168,7 @@ class PanelView(context: Context) : LinearLayout(context) {
     private fun switchTab(t: Int) {
         if (tab == t) return
         tab = t
-        lyricBlock.visibility = if (t == 0) View.VISIBLE else View.GONE
+        lyric.visibility = if (t == 0) View.VISIBLE else View.GONE
         scroll.visibility = if (t == 1) View.VISIBLE else View.GONE
         styleTab(lyricTab, t == 0)
         styleTab(listTab, t == 1)
@@ -194,26 +181,26 @@ class PanelView(context: Context) : LinearLayout(context) {
         isBound: Boolean,
         progressValue: Float,
         time: String,
-        lyrics: List<String>,
+        lines: List<Lrc.Line>,
+        lineIndex: Int,
+        lineProgress: Float,
         state: String,
         rowsBound: List<Boolean>,
-        selectedIndex: Int
+        selectedIndex: Int,
+        letter: String
     ) {
         titleView.text = title
         artistView.text = artist
         stateView.text = state
+        disc.glyph = letter
         disc.spinning = playing
         disc.progress = progressValue
         progress.progress = progressValue
         timeView.text = time
         playBtn.kind = if (playing) IconButton.Kind.PAUSE else IconButton.Kind.PLAY
 
-        val prev = lyrics.getOrNull(0) ?: ""
-        val cur = lyrics.getOrNull(1) ?: if (isBound) "♪ 纯音乐 / 暂无歌词" else "尚未绑定音频"
-        val next = lyrics.getOrNull(2) ?: ""
-        lyricPrev.text = prev
-        lyricCur.text = cur
-        lyricNext.text = next
+        lyric.setLyrics(lines)
+        lyric.update(lineIndex, lineProgress, playing)
 
         if (rowsState != rowsBound || rows.isEmpty()) buildRows(rowsBound)
         highlight(selectedIndex)

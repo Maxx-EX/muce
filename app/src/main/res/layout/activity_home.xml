@@ -121,6 +121,72 @@
                     android:layout_weight="1" />
             </LinearLayout>
 
+
+            <!-- 外部播放器 -->
+            <LinearLayout
+                android:id="@+id/extRow"
+                android:layout_width="match_parent"
+                android:layout_height="58dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_ext_row"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingLeft="12dp"
+                android:paddingRight="12dp">
+
+                <TextView
+                    android:id="@+id/extLetter"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:background="@drawable/bg_mark"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:text="K"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="11sp" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="11dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/extTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="外部播放器"
+                        android:textColor="@color/text"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/extStatus"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:text="点此授权通知使用权，即可跟随酷狗概念版"
+                        android:textColor="#FF7E8CA6"
+                        android:textSize="9sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/extToggle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_chip"
+                    android:paddingLeft="10dp"
+                    android:paddingTop="5dp"
+                    android:paddingRight="10dp"
+                    android:paddingBottom="5dp"
+                    android:text="跟随中"
+                    android:textColor="#FFA9D8FF"
+                    android:textSize="9.5sp" />
+            </LinearLayout>
+
             <!-- 曲库标题 -->
             <LinearLayout
                 android:layout_width="match_parent"
@@ -150,6 +216,20 @@
                     android:layout_width="0dp"
                     android:layout_height="1dp"
                     android:layout_weight="1" />
+
+                <TextView
+                    android:id="@+id/lrcFolder"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginRight="6dp"
+                    android:background="@drawable/bg_chip"
+                    android:paddingLeft="11dp"
+                    android:paddingTop="6dp"
+                    android:paddingRight="11dp"
+                    android:paddingBottom="6dp"
+                    android:text="歌词夹"
+                    android:textColor="#FFA9D8FF"
+                    android:textSize="9.5sp" />
 
                 <TextView
                     android:id="@+id/importFolder"

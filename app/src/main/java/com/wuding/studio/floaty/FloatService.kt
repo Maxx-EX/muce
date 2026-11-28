@@ -27,7 +27,7 @@ import android.widget.Toast
 import com.wuding.studio.HomeActivity
 import com.wuding.studio.R
 import com.wuding.studio.audio.MusicBox
-import com.wuding.studio.audio.MusicService
+import com.wuding.studio.audio.Playback
 import com.wuding.studio.core.Prefs
 import com.wuding.studio.core.WudingCore
 import com.wuding.studio.ui.MiniBarView
@@ -177,14 +177,12 @@ class FloatService : Service() {
             onDragEnd = { snapToEdge() }
             onExpand = { expand() }
             onToggle = {
-                MusicBox.toggle(this@FloatService)
-                MusicService.start(this@FloatService)
+                Playback.toggle(this@FloatService)
                 scheduleFade()
                 refresh()
             }
             onNext = {
-                MusicBox.next(this@FloatService)
-                MusicService.start(this@FloatService)
+                Playback.next(this@FloatService)
                 scheduleFade()
                 refresh()
             }
@@ -198,20 +196,17 @@ class FloatService : Service() {
 
         val big = PanelView(this).apply {
             onToggle = {
-                MusicBox.toggle(this@FloatService)
-                MusicService.start(this@FloatService)
+                Playback.toggle(this@FloatService)
                 scheduleFade()
                 refresh()
             }
             onPrev = {
-                MusicBox.prev(this@FloatService)
-                MusicService.start(this@FloatService)
+                Playback.prev(this@FloatService)
                 scheduleFade()
                 refresh()
             }
             onNext = {
-                MusicBox.next(this@FloatService)
-                MusicService.start(this@FloatService)
+                Playback.next(this@FloatService)
                 scheduleFade()
                 refresh()
             }
@@ -392,38 +387,44 @@ class FloatService : Service() {
     }
 
     private fun refresh() {
-        val song = MusicBox.current
-        val playing = MusicBox.playing
-        val pos = MusicBox.positionMs
-        val dur = MusicBox.durationMs
+        val snap = Playback.snap(this)
+        val pos = snap.positionMs
+        val dur = snap.durationMs
         val progress = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
 
+        val lines = Playback.lines(this)
+        val lineIndex = Playback.lineIndex(lines, pos)
+        val currentLyric = if (lines.isNotEmpty() && lineIndex >= 0) lines[lineIndex].text else ""
+
         bar?.apply {
-            title = song?.title ?: "Muce"
-            artist = song?.subtitle() ?: "选择一首歌开始"
-            this.playing = playing
+            title = snap.title
+            artist = currentLyric.ifBlank { snap.artist }
+            playing = snap.playing
             this.progress = progress
             invalidate()
         }
 
         val big = panel ?: return
-        val bound = song?.bound == true
+        val lineProgress = Playback.lineProgress(lines, lineIndex, pos)
         val state = when {
-            !bound -> "· 待绑定"
-            playing -> "· 播放中"
-            else -> "· 已暂停"
+            !snap.bound -> "· 待绑定"
+            snap.playing -> "· ${snap.sourceLabel} · 播放中"
+            else -> "· ${snap.sourceLabel} · 已暂停"
         }
         big.bind(
-            title = song?.title ?: "Muce",
-            artist = song?.subtitle() ?: "",
-            playing = playing,
-            isBound = bound,
+            title = snap.title,
+            artist = snap.artist,
+            playing = snap.playing,
+            isBound = snap.bound,
             progressValue = progress,
             time = "${fmt(pos)} / ${fmt(dur)}",
-            lyrics = lyricWindow(),
+            lines = lines,
+            lineIndex = lineIndex,
+            lineProgress = lineProgress,
             state = state,
             rowsBound = MusicBox.songs.map { it.bound },
-            selectedIndex = MusicBox.index
+            selectedIndex = MusicBox.index,
+            letter = snap.appLetter
         )
 
         val key = MusicBox.songs.joinToString("|") { (if (it.bound) "1" else "0") + it.id }
@@ -431,18 +432,6 @@ class FloatService : Service() {
             lastRowsKey = key
             big.updateRows(MusicBox.songs.map { it.title }, MusicBox.songs.map { it.bound })
         }
-    }
-
-    private fun lyricWindow(): List<String> {
-        val lines = MusicBox.lyrics
-        if (lines.isEmpty()) return emptyList()
-        val i = MusicBox.lyricIndex()
-        if (i < 0) return listOf("", lines.first().text, lines.getOrNull(1)?.text ?: "")
-        return listOf(
-            lines.getOrNull(i - 1)?.text ?: "",
-            lines[i].text,
-            lines.getOrNull(i + 1)?.text ?: ""
-        )
     }
 
     private fun fmt(ms: Int): String {
@@ -459,8 +448,8 @@ class FloatService : Service() {
             openHome()
             return
         }
+        Playback.preferOwn()
         MusicBox.play(this, i)
-        MusicService.start(this)
         refresh()
         scheduleFade()
     }

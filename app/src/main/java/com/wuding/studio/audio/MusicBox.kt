@@ -189,6 +189,11 @@ object MusicBox {
     }
 
     /** 悬浮条关闭/退出前不用停播，保持音乐在后台 */
+    fun seekTo(ms: Int) {
+        runCatching { player?.seekTo(ms) }
+        dispatch()
+    }
+
     fun pauseIfPlaying() {
         if (playing) {
             runCatching { player?.pause() }

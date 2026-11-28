@@ -35,6 +35,28 @@ object Prefs {
     fun lastIndex(ctx: Context): Int = sp(ctx).getInt("last_index", 0)
     fun setLastIndex(ctx: Context, v: Int) = sp(ctx).edit().putInt("last_index", v).apply()
 
+    /** 是否跟随外部播放器（酷狗概念版等） */
+    fun externalOn(ctx: Context): Boolean = sp(ctx).getBoolean("external_on", true)
+    fun setExternalOn(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("external_on", v).apply()
+
+    /** 用户指定的外部播放器包名 */
+    fun externalPkg(ctx: Context): String? = sp(ctx).getString("external_pkg", null)
+    fun setExternalPkg(ctx: Context, v: String?) {
+        sp(ctx).edit().apply { if (v == null) remove("external_pkg") else putString("external_pkg", v) }.apply()
+    }
+
+    /** 歌词文件夹（SAF tree） */
+    fun lrcFolder(ctx: Context): String? = sp(ctx).getString("lrc_folder", null)
+    fun setLrcFolder(ctx: Context, v: String?) {
+        sp(ctx).edit().apply { if (v == null) remove("lrc_folder") else putString("lrc_folder", v) }.apply()
+    }
+
+    /** 按歌名手动绑定的 .lrc */
+    fun lyricUri(ctx: Context, key: String): String? = sp(ctx).getString("lyric_$key", null)
+    fun setLyricUri(ctx: Context, key: String, v: String?) {
+        sp(ctx).edit().apply { if (v == null) remove("lyric_$key") else putString("lyric_$key", v) }.apply()
+    }
+
     fun timerPreset(ctx: Context): Int = sp(ctx).getInt("timer_preset", 25 * 60)
     fun setTimerPreset(ctx: Context, seconds: Int) = sp(ctx).edit().putInt("timer_preset", seconds).apply()
 }
