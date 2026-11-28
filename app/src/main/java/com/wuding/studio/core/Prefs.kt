@@ -61,6 +61,11 @@ object Prefs {
         sp(ctx).edit().apply { if (v == null) remove("lyric_$key") else putString("lyric_$key", v) }.apply()
     }
 
+    /** 录制声音：0 无声音 / 1 麦克风 / 2 系统声音内录 */
+    fun recordAudioMode(ctx: Context): Int = sp(ctx).getInt("record_audio_mode", 0)
+    fun setRecordAudioMode(ctx: Context, v: Int) =
+        sp(ctx).edit().putInt("record_audio_mode", v.coerceIn(0, 2)).apply()
+
     /** 录屏时把悬浮窗从画面里拿掉 */
     fun recordHideFloat(ctx: Context): Boolean = sp(ctx).getBoolean("record_hide_float", true)
     fun setRecordHideFloat(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("record_hide_float", v).apply()

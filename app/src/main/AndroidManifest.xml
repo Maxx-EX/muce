@@ -15,6 +15,8 @@
     <!-- 后台不被电池优化清掉 -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 录麦克风 / 系统声音内录（仅录屏时申请） -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application
         android:name=".WudingApp"

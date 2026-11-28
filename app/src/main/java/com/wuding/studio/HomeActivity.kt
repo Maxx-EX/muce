@@ -46,6 +46,7 @@ class HomeActivity : Activity() {
         private const val REQ_NOTI = 1006
         private const val REQ_LRC_FOLDER = 1007
         private const val REQ_LYRIC_TITLE = 1008
+        private const val REQ_AUDIO = 1009
         const val ACTION_RECORD = "com.wuding.studio.RECORD_REQUEST"
     }
 
@@ -63,6 +64,7 @@ class HomeActivity : Activity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var pendingLyricTitle = ""
+    private var pendingRecordMode = 0
 
     private val sourceListener: () -> Unit = { handler.post { refresh() } }
     private val timerListener: () -> Unit = { handler.post { refresh(); maybeTimerDone() } }
@@ -135,7 +137,7 @@ class HomeActivity : Activity() {
         findViewById<View>(R.id.lrcRow).setOnClickListener { pickLrcFolder() }
         findViewById<View>(R.id.lrcPick).setOnClickListener { pickLrcFolder() }
 
-        footer.text = "Muce · 只跟随外部播放器     ·     版本 v2.3.1"
+        footer.text = "Muce · 只跟随外部播放器     ·     版本 v2.4.0"
 
         findViewById<View>(R.id.settingsBtn).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
@@ -230,7 +232,16 @@ class HomeActivity : Activity() {
         }
 
         recCard.value = if (com.wuding.studio.rec.RecorderBus.recording) "录制中" else "未开始"
-        recCard.hint = if (com.wuding.studio.rec.RecorderBus.recording) "点按结束并保存" else "点按开始录制"
+        val modeLabel = when (Prefs.recordAudioMode(this)) {
+            1 -> "麦克风"
+            2 -> "系统声音"
+            else -> "无声音"
+        }
+        recCard.hint = if (com.wuding.studio.rec.RecorderBus.recording) {
+            "点按结束并保存 · $modeLabel"
+        } else {
+            "点按开始录制 · $modeLabel"
+        }
 
         refreshExternalRow(snap)
         refreshLrcRow()
@@ -654,9 +665,42 @@ class HomeActivity : Activity() {
             handler.postDelayed({ refresh() }, 800)
             return
         }
+        val mode = Prefs.recordAudioMode(this)
+        pendingRecordMode = mode
+        if (mode == 2 && Build.VERSION.SDK_INT < 29) {
+            toast("系统声音内录需要 Android 10 及以上")
+            return
+        }
+        if (mode != 0 &&
+            checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_AUDIO)
+            return
+        }
+        beginRecordProjection()
+    }
+
+    private fun beginRecordProjection() {
         askNotification()
         val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         startActivityForResult(mgr.createScreenCaptureIntent(), REQ_REC)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQ_AUDIO) return
+        val ok = grantResults.isNotEmpty() &&
+            grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (ok) {
+            beginRecordProjection()
+        } else {
+            toast("没有录音权限，无法录声音；可在设置里改成无声音")
+        }
     }
 
     private fun askNotification() {
@@ -706,7 +750,7 @@ class HomeActivity : Activity() {
             }
             REQ_REC -> {
                 if (resultCode == RESULT_OK && data != null) {
-                    RecorderService.start(this, resultCode, data)
+                    RecorderService.start(this, resultCode, data, pendingRecordMode)
                     toast("开始录屏，通知栏可停止")
                     handler.postDelayed({ refresh() }, 900)
                 } else {

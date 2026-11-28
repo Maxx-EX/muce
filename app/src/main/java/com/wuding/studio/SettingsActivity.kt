@@ -4,9 +4,11 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
@@ -35,6 +37,29 @@ class SettingsActivity : Activity() {
         swHide.setOnCheckedChangeListener { _, v -> Prefs.setRecordHideFloat(this, v) }
         swTimer.setOnCheckedChangeListener { _, v -> Prefs.setTimerAutoFloat(this, v) }
         swFade.setOnCheckedChangeListener { _, v -> Prefs.setAutoFade(this, v) }
+
+        val rg = findViewById<RadioGroup>(R.id.rgRecordAudio)
+        when (Prefs.recordAudioMode(this)) {
+            1 -> rg.check(R.id.rbAudioMic)
+            2 -> rg.check(R.id.rbAudioInternal)
+            else -> rg.check(R.id.rbAudioNone)
+        }
+        if (Build.VERSION.SDK_INT < 29) {
+            findViewById<android.widget.RadioButton>(R.id.rbAudioInternal).apply {
+                isEnabled = false
+                alpha = 0.45f
+            }
+        }
+        updateAudioHint(Prefs.recordAudioMode(this))
+        rg.setOnCheckedChangeListener { _, id ->
+            val mode = when (id) {
+                R.id.rbAudioMic -> 1
+                R.id.rbAudioInternal -> 2
+                else -> 0
+            }
+            Prefs.setRecordAudioMode(this, mode)
+            updateAudioHint(mode)
+        }
 
         val offset = Prefs.lyricOffset(this)
         seek.progress = ((offset + 1000) / 50).coerceIn(0, 40)
@@ -84,6 +109,19 @@ class SettingsActivity : Activity() {
         )
         runCatching { startActivity(direct) }.onFailure {
             runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+        }
+    }
+
+    private fun updateAudioHint(mode: Int) {
+        findViewById<TextView>(R.id.tvAudioHint).text = when {
+            mode == 2 && Build.VERSION.SDK_INT < 29 ->
+                "当前系统低于 Android 10，只能用无声音或麦克风"
+            mode == 2 ->
+                "需要录音权限，但不会打开麦克风；只收手机里播放的声音，授权弹窗请允许「共享音频」"
+            mode == 1 ->
+                "会同时录进周围环境声，安静环境或戴耳机效果更好"
+            else ->
+                "录出来的文件没有音轨，只有画面"
         }
     }
 

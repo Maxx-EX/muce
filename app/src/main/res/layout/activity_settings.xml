@@ -84,6 +84,83 @@
                     android:layout_height="wrap_content" />
             </LinearLayout>
 
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_setting_row"
+                android:orientation="vertical"
+                android:paddingLeft="14dp"
+                android:paddingTop="14dp"
+                android:paddingRight="14dp"
+                android:paddingBottom="12dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="录制声音"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:text="只影响录屏；系统内录不收麦克风里的环境杂音"
+                    android:textColor="#FF7E8CA6"
+                    android:textSize="9.5sp" />
+
+                <RadioGroup
+                    android:id="@+id/rgRecordAudio"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="vertical">
+
+                    <RadioButton
+                        android:id="@+id/rbAudioNone"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:buttonTint="#FF56E1FF"
+                        android:paddingTop="4dp"
+                        android:paddingBottom="4dp"
+                        android:text="无声音 · 只录画面"
+                        android:textColor="#FFEAF6FF"
+                        android:textSize="12sp" />
+
+                    <RadioButton
+                        android:id="@+id/rbAudioMic"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:buttonTint="#FF56E1FF"
+                        android:paddingTop="4dp"
+                        android:paddingBottom="4dp"
+                        android:text="麦克风 · 录下你说的话"
+                        android:textColor="#FFEAF6FF"
+                        android:textSize="12sp" />
+
+                    <RadioButton
+                        android:id="@+id/rbAudioInternal"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:buttonTint="#FF56E1FF"
+                        android:paddingTop="4dp"
+                        android:paddingBottom="4dp"
+                        android:text="系统声音 · 录对方发的语音（Android 10+）"
+                        android:textColor="#FFEAF6FF"
+                        android:textSize="12sp" />
+                </RadioGroup>
+
+                <TextView
+                    android:id="@+id/tvAudioHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="首次录制会申请麦克风或录音权限"
+                    android:textColor="#FF7E8CA6"
+                    android:textSize="9.5sp" />
+            </LinearLayout>
+
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
