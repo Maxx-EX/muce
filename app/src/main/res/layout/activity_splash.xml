@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg">
+
+    <com.wuding.studio.ui.AuroraView
+        android:id="@+id/aurora"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingLeft="28dp"
+        android:paddingRight="28dp">
+
+        <com.wuding.studio.ui.EmblemView
+            android:id="@+id/emblem"
+            android:layout_width="176dp"
+            android:layout_height="176dp" />
+
+        <TextView
+            android:id="@+id/title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:fontFamily="sans-serif-medium"
+            android:letterSpacing="0.28"
+            android:text="@string/brand"
+            android:textColor="@color/text"
+            android:textSize="23sp" />
+
+        <TextView
+            android:id="@+id/subTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:letterSpacing="0.34"
+            android:text="@string/brand_en"
+            android:textColor="@color/text_dim"
+            android:textSize="9.5sp" />
+
+        <TextView
+            android:id="@+id/tagline"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="26dp"
+            android:letterSpacing="0.12"
+            android:text="@string/splash_tagline"
+            android:textColor="#FFB9E9FF"
+            android:textSize="12sp" />
+
+        <com.wuding.studio.ui.ProgressLine
+            android:id="@+id/bar"
+            android:layout_width="150dp"
+            android:layout_height="2dp"
+            android:layout_marginTop="34dp" />
+
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:letterSpacing="0.04"
+            android:text="正在唤醒无定核心"
+            android:textColor="@color/text_dim"
+            android:textSize="10sp" />
+
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/coreInfo"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="38dp"
+        android:letterSpacing="0.04"
+        android:textColor="#FF5C6B82"
+        android:textSize="9.5sp" />
+
+</FrameLayout>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">无定</string>
+    <string name="brand">无定工作室</string>
+    <string name="brand_en">WUDING STUDIO</string>
+    <string name="splash_tagline">无定 · 而后有定</string>
+    <string name="launch_float">启动悬浮窗</string>
+    <string name="float_permission_hint">需要「显示在其他应用上层」权限，授权后即可启动无定悬浮窗。</string>
+</resources>
