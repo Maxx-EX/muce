@@ -2,9 +2,9 @@ package com.wuding.studio.core
 
 import android.content.Context
 
-/** 轻量配置：悬浮窗透明度、主题、导入的音乐 */
+/** 轻量配置：悬浮条透明度、主题、曲目绑定、歌词、文件夹 */
 object Prefs {
-    private const val NAME = "wuding_prefs"
+    private const val NAME = "muce_prefs"
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
@@ -14,13 +14,27 @@ object Prefs {
     fun theme(ctx: Context): Int = sp(ctx).getInt("theme", 0)
     fun setTheme(ctx: Context, v: Int) = sp(ctx).edit().putInt("theme", v).apply()
 
-    fun musicUri(ctx: Context): String? = sp(ctx).getString("music_uri", null)
-    fun setMusicUri(ctx: Context, v: String?) {
-        sp(ctx).edit().apply { if (v == null) remove("music_uri") else putString("music_uri", v) }.apply()
+    fun bindUri(ctx: Context, songId: String): String? = sp(ctx).getString("bind_$songId", null)
+    fun setBindUri(ctx: Context, songId: String, v: String?) {
+        sp(ctx).edit().apply { if (v == null) remove("bind_$songId") else putString("bind_$songId", v) }.apply()
     }
 
-    fun musicName(ctx: Context): String? = sp(ctx).getString("music_name", null)
-    fun setMusicName(ctx: Context, v: String?) {
-        sp(ctx).edit().apply { if (v == null) remove("music_name") else putString("music_name", v) }.apply()
+    fun lrcUri(ctx: Context, songId: String): String? = sp(ctx).getString("lrc_$songId", null)
+    fun setLrcUri(ctx: Context, songId: String, v: String?) {
+        sp(ctx).edit().apply { if (v == null) remove("lrc_$songId") else putString("lrc_$songId", v) }.apply()
     }
+
+    fun folderUri(ctx: Context): String? = sp(ctx).getString("folder_uri", null)
+    fun setFolderUri(ctx: Context, v: String?) {
+        sp(ctx).edit().apply { if (v == null) remove("folder_uri") else putString("folder_uri", v) }.apply()
+    }
+
+    fun floatOn(ctx: Context): Boolean = sp(ctx).getBoolean("float_on", false)
+    fun setFloatOn(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("float_on", v).apply()
+
+    fun lastIndex(ctx: Context): Int = sp(ctx).getInt("last_index", 0)
+    fun setLastIndex(ctx: Context, v: Int) = sp(ctx).edit().putInt("last_index", v).apply()
+
+    fun timerPreset(ctx: Context): Int = sp(ctx).getInt("timer_preset", 25 * 60)
+    fun setTimerPreset(ctx: Context, seconds: Int) = sp(ctx).edit().putInt("timer_preset", seconds).apply()
 }

@@ -1,52 +1,62 @@
-# 无定工作室 · Wuding Studio
+# Muce
 
-Kotlin + C(NDK) 写的安卓应用：**2 秒过渡页 → 工作室首页 → 无定悬浮窗 → 内置音乐控制**。
+Kotlin + C(NDK) 写的安卓音乐悬浮工具：**2 秒过渡页 → 首页 → 悬浮迷你播放条 → 点一下展开大窗（歌词 / 歌单）**，另带计时器与录屏。
 
 ---
 
-## 一、现在能做什么
+## 一、它长什么样、怎么用
 
 | 模块 | 说明 |
 | --- | --- |
-| 过渡页 | 极光背景 + 旋转渐变环徽标 + 呼吸光晕，底部 2 秒进度条，进度走完淡入首页 |
-| 工作室首页 | 品牌区、每日一言（C 层选句）、启动悬浮窗主按钮、主题 / 音乐 / 透明度 / 关于四张功能卡、底部迷你播放条 |
-| 悬浮窗 · 收起 | 66dp 渐变悬浮球，可拖动，松手自动吸附左右边缘 |
-| 悬浮窗 · 展开 | 圆角玻璃面板：每日一言、音乐控制（上一首 / 播放暂停 / 下一首 + 细进度条）、打开工作室、收起、关闭 |
-| 悬浮窗 · 关闭 | 面板右上角关闭，或首页长按主按钮关闭，或通知栏「关闭悬浮窗」 |
-| 音乐 | 前台服务 + 通知栏控制条；支持 `assets/music` 内置曲目与本地文件导入，播完自动下一首 |
-| native | `libwuding_core.so`：架构自述、APK 握手令牌、每日一言、缓动函数 |
-
-过渡流程：`SplashActivity`（2s）→ `HomeActivity` → 点「启动悬浮窗」→ `FloatService` 挂载系统级悬浮窗。
+| 过渡页 | 极光背景 + 旋转渐变环「M」徽标 + 呼吸光晕，底部 2 秒进度条，走完淡入首页 |
+| 首页 | 品牌区、正在播放卡（盘面 / 歌名 / 当前歌词 / 进度 / 播放控制）、三张工具卡（悬浮条 / 计时器 / 录屏）、固定 10 首曲库 |
+| 悬浮条 · 收起 | 232×64dp 迷你条：盘面、歌名、播放/暂停、下一首、细进度线；可拖动、松手吸边、静置 6 秒自动半透明，碰一下恢复 |
+| 悬浮条 · 展开 | 点条身（或长按）展开 316×452dp 大窗：盘面、歌名、歌词页签 / 歌单页签、进度、上一首/播放/下一首 |
+| 展开 / 收缩动画 | 窗口 x / y / 宽 / 高逐帧插值 + C 层 `ease` 缓动，大窗同时淡入并 0.9→1 缩放，收缩反向，不是硬切视图 |
+| 关闭 | 大窗右上角 ✕，或通知栏「关闭播放条」，或首页再次点悬浮条卡 |
+| 计时器 | 5 / 15 / 25 / 45 分钟预设，表盘倒计时，前台服务推进，结束震动提醒 |
+| 录屏 | 系统录屏授权后录到相册 `Movies/Muce`，通知栏可随时停止 |
+| 音乐 | 前台服务 + 通知栏控制；10 首固定曲目槽位，绑定后永久记住（URI 持久化授权） |
 
 ---
 
-## 二、构建
+## 二、固定曲库（10 首）
 
-环境要求：JDK 11+、Android SDK Platform 33、Build-Tools 33.0.2、NDK 25.2.9519653、CMake 3.22.1。
+| # | 曲目 |
+| --- | --- |
+| 01 | 七月七日 |
+| 02 | Dear John（比莉 Billie） |
+| 03 | 24/7 |
+| 04 | River Flows In You |
+| 05 | 只对你有感觉（飞轮海 / 田馥甄） |
+| 06 | 红色高跟鞋（蔡健雅） |
+| 07 | Wasted (Nightcore)(Bass Boosted)（huken / Murkish） |
+| 08 | バカみたいに（柿崎ユウタ） |
+| 09 | Catch My Breath（Kelly Clarkson） |
+| 10 | 海阔天空 / 灰色轨迹（尾奏）（Beyond） |
 
-Android Studio：直接 `Open` 本目录，Sync 后 Run。
+曲目槽位是**永久**的：绑定关系存在 `SharedPreferences`，重启、换版本都在。音频本身有两条路进来：
 
-命令行：
+1. **内置（推荐，装完即播）**：把音频文件放进 `app/src/main/assets/music/`，文件名含歌名即可自动匹配（模糊匹配已做归一化，中文 / 日文 / 英文都能认）。
+2. **运行中绑定**：首页点未绑定的曲目 → 系统文件选择器选音频 → 授权被持久化，下次直接播。
+3. **整个文件夹**：首页右上「导入音乐文件夹」，选一个目录，按文件名自动匹配全部 10 首。
+
+歌词：同名 `.lrc` 放在音频旁边（内置目录或同一文件夹）即可自动跟随；也可以在代码里用 `TrackRepo.bindLrc()` 单独绑定。
+
+> 版权说明：仓库不附带任何商用版权音频。酷狗等平台的歌曲需要你自己拥有可播放的音频文件，再按上面任一方式接入；槽位和播放能力本身是永久免费的。
+
+---
+
+## 三、构建
 
 ```bash
+export ANDROID_SDK_ROOT=<sdk>          # platform 33 / build-tools 33.0.2 / ndk 25.2.9519653 / cmake 3.22.1
+export JAVA_HOME=<jdk17>
 ./gradlew :app:assembleDebug
 # 产物：app/build/outputs/apk/debug/app-debug.apk
 ```
 
-只用 `arm64-v8a` 和 `x86_64` 两个 ABI，需要 32 位真机就在 `app/build.gradle` 的 `abiFilters` 里加 `'armeabi-v7a'`。
-
-> 注意：`local.properties` 里是本机 SDK 路径，换机器请让 Android Studio 重新生成。
-
----
-
-## 三、把你的音乐放进来
-
-1. 内置方式：把 `mp3 / m4a / aac / wav / ogg / flac` 丢进
-   `app/src/main/assets/music/`
-   文件名就是曲名，多个文件按名称排序，播完自动下一首。
-2. 运行中方式：首页**长按底部播放条** → 系统文件选择器选一首 → 自动持久化授权，下次启动还在。
-
-音乐播放器在 `MusicBox`（单例），状态同步给：首页播放条、悬浮窗面板、通知栏，三处永远一致。
+Android Studio 直接 Open 本目录，Sync 后 Run 也可以。CI 在 `.github/workflows/android.yml`，推 tag `v*` 会自动出 Release APK。
 
 ---
 
@@ -55,53 +65,46 @@ Android Studio：直接 `Open` 本目录，Sync 后 Run。
 ```
 app/src/main/
 ├── java/com/wuding/studio/
-│   ├── SplashActivity.kt        过渡页
-│   ├── HomeActivity.kt          工作室首页（权限 / 音乐 / 主题 / 透明度）
-│   ├── WudingApp.kt             进程启动即加载 native + 扫描音乐
-│   ├── core/WudingCore.kt       native 门面（版本、握手、每日一言、缓动）
-│   ├── core/Prefs.kt            轻量配置
-│   ├── floaty/FloatService.kt   悬浮窗宿主（前台服务 + WindowManager 手势/动画）
-│   ├── audio/MusicBox.kt        播放器单例
+│   ├── SplashActivity.kt        2 秒过渡页
+│   ├── HomeActivity.kt          首页（播放卡 / 悬浮条 / 计时器 / 录屏 / 曲库）
+│   ├── core/Prefs.kt            配置 + 逐曲绑定 + 文件夹授权
+│   ├── core/TrackRepo.kt        10 首固定曲库、绑定解析、文件夹扫描、歌词读取
+│   ├── core/Lrc.kt              LRC 解析与时间轴索引
+│   ├── core/WudingCore.kt       JNI 门面（版本、握手、缓动）
+│   ├── audio/MusicBox.kt        播放器单例（MediaPlayer + 通知/界面同步）
 │   ├── audio/MusicService.kt    音乐前台服务 + 通知栏控制
-│   └── ui/                      AuroraView / EmblemView / BubbleView /
-│                                GlowButton / FeatureCard / MiniPlayer /
-│                                IconButton / ProgressLine / UiKit
-├── cpp/
-│   ├── CMakeLists.txt
-│   └── wuding_core.c            C 核心
+│   ├── audio/TimerBox.kt        计时器状态机
+│   ├── audio/TimerService.kt    计时器前台服务（结束震动）
+│   ├── rec/RecorderService.kt   MediaProjection + MediaRecorder → 相册
+│   ├── floaty/FloatService.kt   悬浮条宿主：拖动、吸边、半透明、morph 动画
+│   └── ui/                      DiscView / MiniBarView / PanelView /
+│                                NowPlayingCard / SongRowView / CountdownView /
+│                                AuroraView / EmblemView / IconButton / ProgressLine
+├── cpp/wuding_core.c            C 核心（握手 / 缓动 / 自述）
 ├── res/layout/                  activity_splash.xml / activity_home.xml
-└── assets/music/                内置音乐目录
+└── assets/music/                内置音频目录（放文件即自动匹配）
 ```
 
-原生层导出的四个 JNI 方法：
-
-- `nativeVersion()`：返回 `无定核心 v1.0 · aarch64` 这类自述串
-- `nativeHandshake(pkg, sigHash)`：包名 + 签名摘要 → FNV-1a + 双轮 avalanche → 32 位令牌（签名为空返回 0）
-- `nativeQuote(seed)`：在 C 的句子表里按 seed 选一句
-- `nativeEase(from, to, t)`：smoothstep 缓动，悬浮窗展开/收起、贴边动画都用它算
+C 层导出：`nativeVersion()`、`nativeHandshake(pkg, sigHash)`、`nativeQuote(seed)`、`nativeEase(from, to, t)`。悬浮条的展开 / 收缩 / 吸边动画都用 `nativeEase` 的 smoothstep。
 
 ---
 
 ## 五、权限
 
-- `SYSTEM_ALERT_WINDOW`：悬浮窗（首页会引导去系统设置授权，回来后自动继续启动）
-- `FOREGROUND_SERVICE`：悬浮窗与音乐常驻
-- `POST_NOTIFICATIONS`（Android 13+）：音乐控制条通知
+- `SYSTEM_ALERT_WINDOW`：悬浮条（首页会引导去系统设置授权，回来自动续上）
+- `FOREGROUND_SERVICE`：悬浮条 / 音乐 / 计时器 / 录屏常驻
+- `POST_NOTIFICATIONS`（Android 13+）：通知栏控制
+- `VIBRATE`：计时器结束提醒
 
-targetSdk 33，因此不需要 Android 14 的前台服务类型声明；若要升到 34+，给两个 Service 补
-`android:foregroundServiceType`（悬浮窗用 `specialUse` 并加 `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`，音乐用 `mediaPlayback`）。
+targetSdk 33。要升 34+ 时给 `RecorderService` 补 `FOREGROUND_SERVICE_MEDIA_PROJECTION` 权限，音乐服务声明 `mediaPlayback`。
 
 ---
 
-## 六、还可以继续做什么（按性价比排序）
+## 六、还能往哪长
 
-1. **悬浮窗贴边自动隐藏**：吸到边缘后只露半个球，滑一下再展开，更像系统级工具。
-2. **悬浮窗多面板**：面板底部加「便签 / 计时器 / 剪贴板」三个 tab，用同一套展开动画切换。
-3. **播放器升级**：换成 Media3/ExoPlayer，加歌词滚动、均衡器、后台切歌淡入淡出。
-4. **手势进阶**：双击悬浮球开合、上滑收起、下滑关闭，长按弹出快捷环。
-5. **native 深化**：把握手改成真正的签名校验白名单（C 里存公钥指纹），令牌参与悬浮窗解锁；或把每日一言改成 C 里的发音/排版计算。
-6. **桌面小组件**：AppWidget 显示每日一言 + 一键开悬浮窗。
-7. **主题系统**：极光 / 深空之外加自定义取色，AuroraView 已经支持换色板。
-8. **开机自启**：监听 `BOOT_COMPLETED` 恢复悬浮窗（需要用户显式开关，别默认开）。
-
-需要哪个我可以直接在这个工程上继续加。
+1. 播放条吸边后只露半个盘面，滑一下再回来（更像系统级小组件）。
+2. Media3/ExoPlayer 替换 MediaPlayer，做淡入淡出、均衡器、gapless。
+3. 歌词做成逐行滚动 + 点击跳转对应时间。
+4. 桌面小组件：显示当前曲目 + 一键开播放条。
+5. 播放条双击收起 / 上滑关掉等手势。
+6. 睡眠定时：播到指定时间自动暂停（和现有计时器共用一套状态机）。

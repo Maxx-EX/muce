@@ -48,6 +48,17 @@
             android:name=".audio.MusicService"
             android:exported="false"
             android:stopWithTask="false" />
+
+        <service
+            android:name=".audio.TimerService"
+            android:exported="false"
+            android:stopWithTask="false" />
+
+        <service
+            android:name=".rec.RecorderService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="mediaProjection" />
     </application>
 
 </manifest>

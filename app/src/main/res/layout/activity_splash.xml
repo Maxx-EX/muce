@@ -66,7 +66,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             android:letterSpacing="0.04"
-            android:text="正在唤醒无定核心"
+            android:text="正在唤醒 Muce 音频引擎"
             android:textColor="@color/text_dim"
             android:textSize="10sp" />
 

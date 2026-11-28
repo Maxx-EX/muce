@@ -12,15 +12,15 @@ import android.os.IBinder
 import com.wuding.studio.HomeActivity
 import com.wuding.studio.R
 
-/** 音乐前台服务：只为把播放状态挂到通知栏，播放器本身在 MusicBox 里 */
+/** 音乐前台服务：把播放状态挂到通知栏，播放器本体在 MusicBox */
 class MusicService : Service() {
 
     companion object {
-        const val CHANNEL_ID = "wuding_music"
+        const val CHANNEL_ID = "muce_music"
         const val NOTI_ID = 2001
-        const val ACTION_TOGGLE = "com.wuding.studio.music.TOGGLE"
-        const val ACTION_NEXT = "com.wuding.studio.music.NEXT"
-        const val ACTION_PREV = "com.wuding.studio.music.PREV"
+        const val ACTION_TOGGLE = "com.muce.music.TOGGLE"
+        const val ACTION_NEXT = "com.muce.music.NEXT"
+        const val ACTION_PREV = "com.muce.music.PREV"
 
         fun start(ctx: Context) {
             val i = Intent(ctx, MusicService::class.java)
@@ -58,7 +58,7 @@ class MusicService : Service() {
     private fun createChannel() {
         if (Build.VERSION.SDK_INT < 26) return
         val nm = getSystemService(NotificationManager::class.java)
-        val ch = NotificationChannel(CHANNEL_ID, "无定 · 音乐", NotificationManager.IMPORTANCE_LOW)
+        val ch = NotificationChannel(CHANNEL_ID, "Muce · 音乐", NotificationManager.IMPORTANCE_LOW)
         ch.description = "播放状态与快捷控制"
         ch.setShowBadge(false)
         nm.createNotificationChannel(ch)
@@ -66,9 +66,13 @@ class MusicService : Service() {
 
     private fun build(): Notification {
         val track = MusicBox.current
-        val title = track?.title ?: "无定 · 音乐"
-        var sub = if (MusicBox.playing) "正在播放" else "已暂停"
-        if (!MusicBox.hasMusic) sub = "还没有音乐，打开无定导入"
+        val title = track?.title ?: "Muce"
+        val sub = when {
+            track == null -> "从曲库选一首开始"
+            !track.bound -> "这首歌还没绑定音频"
+            MusicBox.playing -> "正在播放 · ${track.subtitle()}"
+            else -> "已暂停 · ${track.subtitle()}"
+        }
 
         val builder = if (Build.VERSION.SDK_INT >= 26)
             Notification.Builder(this, CHANNEL_ID)
@@ -97,7 +101,7 @@ class MusicService : Service() {
         )
 
         return builder
-            .setSmallIcon(R.drawable.ic_stat_wuding)
+            .setSmallIcon(R.drawable.ic_stat_muce)
             .setContentTitle(title)
             .setContentText(sub)
             .setContentIntent(open)
@@ -106,9 +110,7 @@ class MusicService : Service() {
             .setShowWhen(false)
             .addAction(Notification.Action.Builder(null, "上一首", prev).build())
             .addAction(
-                Notification.Action.Builder(
-                    null, if (MusicBox.playing) "暂停" else "播放", toggle
-                ).build()
+                Notification.Action.Builder(null, if (MusicBox.playing) "暂停" else "播放", toggle).build()
             )
             .addAction(Notification.Action.Builder(null, "下一首", next).build())
             .build()

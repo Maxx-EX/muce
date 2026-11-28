@@ -3,67 +3,64 @@ package com.wuding.studio.audio
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
-import android.net.Uri
+import com.wuding.studio.core.Lrc
 import com.wuding.studio.core.Prefs
-import java.io.File
+import com.wuding.studio.core.TrackRepo
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * 全应用唯一的音乐控制器：
- *  - 播放 assets/music 里的内置曲目（用户把音乐丢进这个目录即可）
- *  - 支持从本地文件导入一首（文档选择器，无需存储权限）
- *  - 状态变化统一 dispatch 给首页播放条、悬浮窗、通知栏
+ * Muce 播放器：曲库固定 10 首，音频按 TrackRepo 解析出的绑定播放。
+ * 状态同步给首页、悬浮播放条、通知栏。
  */
 object MusicBox {
 
-    data class Track(val title: String, val assetPath: String? = null, val uri: Uri? = null) {
-        val playable: Boolean get() = assetPath != null || uri != null
-    }
-
-    private val audioExt = setOf("mp3", "m4a", "aac", "wav", "ogg", "flac", "opus")
-
     private var appCtx: Context? = null
     private var player: MediaPlayer? = null
+    private val lyricCache = HashMap<String, List<Lrc.Line>>()
 
-    val tracks = ArrayList<Track>()
+    val songs: List<TrackRepo.Song> get() = TrackRepo.songs
 
     var index: Int = 0
         private set
     var playing: Boolean = false
         private set
+    var lyrics: List<Lrc.Line> = emptyList()
+        private set
 
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
 
-    val current: Track? get() = tracks.getOrNull(index)
-    val hasMusic: Boolean get() = tracks.any { it.playable }
+    val current: TrackRepo.Song? get() = songs.getOrNull(index)
+    val availableCount: Int get() = songs.count { it.bound }
 
     val positionMs: Int get() = runCatching { player?.currentPosition ?: 0 }.getOrDefault(0)
-    val durationMs: Int get() = runCatching { player?.duration ?: 0 }.getOrDefault(0)
+    val durationMs: Int
+        get() {
+            val d = runCatching { player?.duration ?: 0 }.getOrDefault(0)
+            return if (d > 0) d else 0
+        }
+
     val ratio: Float
         get() {
             val d = durationMs
             return if (d > 0) (positionMs.toFloat() / d).coerceIn(0f, 1f) else 0f
         }
 
+    fun lyricIndex(): Int = Lrc.indexAt(lyrics, positionMs)
+
     fun init(ctx: Context) {
         appCtx = ctx.applicationContext
-        if (tracks.isNotEmpty()) return
-
-        val saved = Prefs.musicUri(ctx)
-        if (!saved.isNullOrEmpty()) {
-            val uri = runCatching { Uri.parse(saved) }.getOrNull()
-            if (uri != null) tracks.add(Track(Prefs.musicName(ctx) ?: "导入的音乐", uri = uri))
-        }
-        scanAssets(ctx)
-        if (tracks.isEmpty()) tracks.add(Track("还没有音乐"))
+        TrackRepo.refresh(ctx)
+        index = Prefs.lastIndex(ctx).coerceIn(0, (songs.size - 1).coerceAtLeast(0))
+        loadLyrics()
         dispatch()
     }
 
-    private fun scanAssets(ctx: Context) {
-        val names = runCatching { ctx.assets.list("music")?.toList() }.getOrNull() ?: return
-        names.filter { it.contains('.') && audioExt.contains(it.substringAfterLast('.').lowercase()) }
-            .sorted()
-            .forEach { tracks.add(Track(it.substringBeforeLast('.'), assetPath = "music/$it")) }
+    /** 绑定/换文件夹之后调用，刷新绑定关系 */
+    fun reload(ctx: Context) {
+        TrackRepo.refresh(ctx)
+        if (index >= songs.size) index = 0
+        loadLyrics()
+        dispatch()
     }
 
     fun addListener(l: () -> Unit) {
@@ -78,12 +75,31 @@ object MusicBox {
         for (l in listeners) runCatching { l() }
     }
 
+    private fun loadLyrics() {
+        val ctx = appCtx ?: return
+        val song = current ?: return
+        lyrics = lyricCache.getOrPut(song.id) {
+            val raw = TrackRepo.lyricAssetsOrUri(ctx, song) ?: return@getOrPut emptyList()
+            Lrc.parse(raw)
+        }
+    }
+
+    /** 点歌：未绑定时返回 false，由界面提示去绑定 */
+    fun play(ctx: Context, i: Int, autoPlay: Boolean = true): Boolean {
+        if (appCtx == null) init(ctx)
+        val song = songs.getOrNull(i) ?: return false
+        if (!song.bound) return false
+        open(i, autoPlay)
+        return true
+    }
+
     fun toggle(ctx: Context) {
-        init(ctx)
+        if (appCtx == null) init(ctx)
         val p = player
         if (p == null) {
-            val i = findPlayable(index, 1)
-            if (i >= 0) open(i, true) else dispatch()
+            val i = firstPlayable()
+            if (i >= 0) open(i, true)
+            else dispatch()
             return
         }
         if (p.isPlaying) {
@@ -97,36 +113,23 @@ object MusicBox {
     }
 
     fun next(ctx: Context, autoPlay: Boolean = true) {
-        init(ctx)
-        val i = findPlayable((index + 1) % tracks.size.coerceAtLeast(1), 1)
+        val i = nextPlayable(index, 1)
         if (i >= 0) open(i, autoPlay) else dispatch()
     }
 
     fun prev(ctx: Context, autoPlay: Boolean = true) {
-        init(ctx)
-        val i = findPlayable((index - 1 + tracks.size) % tracks.size.coerceAtLeast(1), -1)
+        val i = nextPlayable(index, -1)
         if (i >= 0) open(i, autoPlay) else dispatch()
     }
 
-    fun import(ctx: Context, uri: Uri, displayName: String?) {
-        init(ctx)
-        val title = displayName?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: "导入的音乐"
-        val exist = tracks.indexOfFirst { it.uri == uri }
-        val i = if (exist >= 0) exist else {
-            tracks.add(Track(title, uri = uri))
-            tracks.size - 1
-        }
-        Prefs.setMusicUri(ctx, uri.toString())
-        Prefs.setMusicName(ctx, title)
-        open(i, true)
-    }
+    private fun firstPlayable(): Int = songs.indexOfFirst { it.bound }
 
-    private fun findPlayable(start: Int, dir: Int): Int {
-        if (tracks.isEmpty()) return -1
-        var i = if (start in tracks.indices) start else 0
-        repeat(tracks.size) {
-            if (tracks[i].playable) return i
-            i = (i + dir + tracks.size) % tracks.size
+    private fun nextPlayable(from: Int, dir: Int): Int {
+        if (songs.isEmpty()) return -1
+        var i = from
+        repeat(songs.size) {
+            i = (i + dir + songs.size) % songs.size
+            if (songs[i].bound) return i
         }
         return -1
     }
@@ -139,24 +142,25 @@ object MusicBox {
 
     private fun open(i: Int, autoPlay: Boolean) {
         val ctx = appCtx ?: return
+        val song = songs.getOrNull(i) ?: return
+        if (!song.bound) return
         release()
-        val t = tracks.getOrNull(i) ?: return
         index = i
-        if (!t.playable) {
-            dispatch()
-            return
-        }
-        val mp = MediaPlayer()
-        mp.setAudioAttributes(AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_MEDIA)
-            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-            .build())
+        Prefs.setLastIndex(ctx, i)
+        loadLyrics()
 
+        val mp = MediaPlayer()
+        mp.setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+        )
         val ok = try {
-            if (t.assetPath != null) {
-                mp.setDataSource(assetFile(ctx, t.assetPath).absolutePath)
-            } else if (t.uri != null) {
-                mp.setDataSource(ctx, t.uri)
+            when {
+                song.assetPath != null -> mp.setDataSource(TrackRepo.assetAudioFile(ctx, song.assetPath).absolutePath)
+                song.audioUri != null -> mp.setDataSource(ctx, song.audioUri)
+                else -> false
             }
             mp.setOnCompletionListener { next(ctx, true) }
             mp.setOnErrorListener { _, _, _ ->
@@ -184,15 +188,12 @@ object MusicBox {
         dispatch()
     }
 
-    /** assets 里读 MediaPlayer 需要真实文件路径，这里复制到 cache 后复用 */
-    private fun assetFile(ctx: Context, path: String): File {
-        val dir = File(ctx.cacheDir, "music").apply { mkdirs() }
-        val out = File(dir, path.substringAfterLast('/'))
-        if (!out.exists() || out.length() == 0L) {
-            ctx.assets.open(path).use { input ->
-                out.outputStream().use { output -> input.copyTo(output) }
-            }
+    /** 悬浮条关闭/退出前不用停播，保持音乐在后台 */
+    fun pauseIfPlaying() {
+        if (playing) {
+            runCatching { player?.pause() }
+            playing = false
+            dispatch()
         }
-        return out
     }
 }

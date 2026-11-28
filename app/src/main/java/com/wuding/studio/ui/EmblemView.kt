@@ -13,7 +13,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * 启动页徽标：呼吸光晕 + 旋转渐变环 + 轨道点 + 中央「无」字。
+ * 启动页徽标：呼吸光晕 + 旋转渐变环 + 轨道点 + 中央「M」。
  */
 class EmblemView @JvmOverloads constructor(
     context: Context,
@@ -100,12 +100,13 @@ class EmblemView @JvmOverloads constructor(
         canvas.drawCircle(ox, oy, context.dp(6.5f), dot)
         dot.color = Color.WHITE
 
-        // 中央「无」
+        // 中央「M」
         text.color = Color.argb((232 * breathe + 20).toInt().coerceIn(0, 255), 245, 250, 255)
         val fm = text.fontMetrics
         val baseline = cy - (fm.ascent + fm.descent) / 2f
-        val tw = text.measureText("无")
-        canvas.drawText("无", cx - tw / 2f, baseline, text)
+        val glyph = "M"
+        val tw = text.measureText(glyph)
+        canvas.drawText(glyph, cx - tw / 2f, baseline, text)
         dot.color = Color.WHITE
 
         postInvalidateOnAnimation()
