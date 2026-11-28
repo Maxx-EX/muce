@@ -28,12 +28,13 @@ object Playback {
 
     private var lastScan = 0L
 
+    /** 会话枚举在后台、绑定回主线程，避免 getActiveSessions 卡住 10Hz 悬浮条 */
     private fun scan(ctx: Context) {
         if (!Prefs.externalOn(ctx)) return
         val now = System.currentTimeMillis()
-        if (now - lastScan < 1200) return
+        if (now - lastScan < 2500) return
         lastScan = now
-        runCatching { ExternalPlayer.refresh(ctx) }
+        ExternalPlayer.refreshAsync(ctx.applicationContext)
     }
 
     fun useExternal(ctx: Context): Boolean {
@@ -41,6 +42,9 @@ object Playback {
         scan(ctx)
         return ExternalPlayer.snapshot() != null
     }
+
+    /** 只读缓存，不扫描、不做 IPC，适合每 100ms 调用 */
+    fun peek(): Boolean = ExternalPlayer.snapshot() != null
 
     fun snap(ctx: Context): Snap {
         if (useExternal(ctx)) {
@@ -97,10 +101,16 @@ object Playback {
     /** 当前外部曲目对应的歌词（本机 .lrc 优先，缺词时后台补） */
     fun lines(ctx: Context): List<Lrc.Line> {
         val e = ExternalPlayer.snapshot() ?: return emptyList()
-        val local = LyricRepo.lines(ctx, e.title, e.artist)
-        if (local.isEmpty()) LyricRepo.ensure(ctx, e.title, e.artist)
+        val local = LyricRepo.cached(e.title, e.artist)
+        LyricRepo.prepare(ctx, e.title, e.artist)
         return local
     }
+
+    fun queue(): List<ExternalPlayer.QItem> = ExternalPlayer.queue()
+
+    fun currentQueueIndex(list: List<ExternalPlayer.QItem>): Int = ExternalPlayer.currentQueueIndex(list)
+
+    fun skipToQueue(id: Long): Boolean = ExternalPlayer.skipToQueue(id)
 
     fun lyricLoading(ctx: Context): Boolean {
         val e = ExternalPlayer.snapshot() ?: return false

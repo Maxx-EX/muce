@@ -46,6 +46,7 @@ class HomeActivity : Activity() {
         private const val REQ_NOTI = 1006
         private const val REQ_LRC_FOLDER = 1007
         private const val REQ_LYRIC_TITLE = 1008
+        const val ACTION_RECORD = "com.wuding.studio.RECORD_REQUEST"
     }
 
     private lateinit var nowPlaying: NowPlayingCard
@@ -64,11 +65,13 @@ class HomeActivity : Activity() {
     private var pendingLyricTitle = ""
 
     private val sourceListener: () -> Unit = { handler.post { refresh() } }
+    private val timerListener: () -> Unit = { handler.post { refresh(); maybeTimerDone() } }
+    private var timerDoneShown = false
 
     private val ticker = object : Runnable {
         override fun run() {
             refresh()
-            handler.postDelayed(this, 600)
+            handler.postDelayed(this, 300)
         }
     }
 
@@ -132,15 +135,31 @@ class HomeActivity : Activity() {
         findViewById<View>(R.id.lrcRow).setOnClickListener { pickLrcFolder() }
         findViewById<View>(R.id.lrcPick).setOnClickListener { pickLrcFolder() }
 
-        footer.text = "Muce · 只跟随外部播放器     ·     版本 v2.2.1"
+        footer.text = "Muce · 只跟随外部播放器     ·     版本 v2.3.0"
+
+        findViewById<View>(R.id.settingsBtn).setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
 
         refresh()
+        if (intent?.action == ACTION_RECORD) {
+            handler.postDelayed({ if (!RecorderService.recording) toggleRecord() }, 260)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent?.action == ACTION_RECORD && !RecorderService.recording) {
+            handler.postDelayed({ toggleRecord() }, 200)
+        }
     }
 
     override fun onResume() {
         super.onResume()
         ExternalPlayer.addListener(sourceListener)
         LyricRepo.addListener(sourceListener)
+        TimerBox.addListener(timerListener)
         runCatching { ExternalPlayer.refresh(this) }
         handler.post(ticker)
         refresh()
@@ -150,6 +169,7 @@ class HomeActivity : Activity() {
         super.onPause()
         ExternalPlayer.removeListener(sourceListener)
         LyricRepo.removeListener(sourceListener)
+        TimerBox.removeListener(timerListener)
         handler.removeCallbacks(ticker)
     }
 
@@ -167,7 +187,7 @@ class HomeActivity : Activity() {
         val progress = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
 
         val lines = Playback.lines(this)
-        val idx = Playback.lineIndex(lines, pos)
+        val idx = Playback.lineIndex(lines, pos - Prefs.lyricOffset(this))
         val lyricText = when {
             !snap.external -> "♪ 打开酷狗概念版等播放器，Muce 自动接上"
             lines.isEmpty() && Playback.lyricLoading(this) -> "♪ 歌词加载中…"
@@ -209,11 +229,12 @@ class HomeActivity : Activity() {
             else -> "点按开始"
         }
 
-        recCard.value = if (RecorderService.recording) "录制中" else "未开始"
-        recCard.hint = if (RecorderService.recording) "点按结束并保存" else "点按开始录制"
+        recCard.value = if (com.wuding.studio.rec.RecorderBus.recording) "录制中" else "未开始"
+        recCard.hint = if (com.wuding.studio.rec.RecorderBus.recording) "点按结束并保存" else "点按开始录制"
 
         refreshExternalRow(snap)
         refreshLrcRow()
+        maybeTimerDone()
     }
 
     private fun refreshExternalRow(snap: Playback.Snap) {
@@ -534,6 +555,76 @@ class HomeActivity : Activity() {
         handler.post(sync)
     }
 
+    private fun maybeTimerDone() {
+        if (FloatService.running) return
+        if (TimerBox.finished && !timerDoneShown) {
+            timerDoneShown = true
+            showTimerDone()
+        }
+        if (!TimerBox.finished) timerDoneShown = false
+    }
+
+    private fun showTimerDone() {
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dpi(22f), dpi(20f), dpi(22f), dpi(18f))
+            background = GradientDrawable().apply {
+                setColor(0xF20B1422.toInt())
+                cornerRadius = dp(24f)
+                setStroke(dpi(1f), 0x3D8CE1FF)
+            }
+        }
+        box.addView(TextView(this).apply {
+            text = "计时结束"
+            setTextColor(Color.WHITE)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18f)
+            typeface = Fonts.medium
+            gravity = Gravity.CENTER
+        })
+        box.addView(TextView(this).apply {
+            text = "这一轮完成了，休息五分钟？"
+            setTextColor(0xFF8C9AB4.toInt())
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10f)
+            gravity = Gravity.CENTER
+            setPadding(0, dpi(6f), 0, 0)
+        })
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val again = pill("再来 5 分钟", true).apply {
+            setOnClickListener {
+                TimerBox.reset(5 * 60_000L)
+                TimerBox.start(this@HomeActivity)
+                dialog.dismiss()
+            }
+        }
+        val close = pill("完成", false).apply {
+            setOnClickListener {
+                TimerBox.clear()
+                TimerService.stop(this@HomeActivity)
+                dialog.dismiss()
+            }
+        }
+        row.addView(again, LinearLayout.LayoutParams(dpi(108f), dpi(38f)).apply { marginEnd = dpi(8f) })
+        row.addView(close, LinearLayout.LayoutParams(dpi(80f), dpi(38f)))
+        box.addView(row, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dpi(16f) })
+        dialog.setContentView(box)
+        dialog.window?.let { w ->
+            w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            w.setDimAmount(0.55f)
+            w.setLayout(dpi(280f), WindowManager.LayoutParams.WRAP_CONTENT)
+        }
+        dialog.setOnDismissListener { timerDoneShown = TimerBox.finished }
+        dialog.show()
+    }
+
     private fun syncDial(dial: CountdownView) {
         dial.totalMs = TimerBox.totalMs
         dial.remainingMs = TimerBox.remaining()
@@ -557,7 +648,7 @@ class HomeActivity : Activity() {
     // ------------------------------------------------------------------ 录屏
 
     private fun toggleRecord() {
-        if (RecorderService.recording) {
+        if (com.wuding.studio.rec.RecorderBus.recording) {
             RecorderService.stop(this)
             toast("正在保存到相册 · Movies/Muce")
             handler.postDelayed({ refresh() }, 800)

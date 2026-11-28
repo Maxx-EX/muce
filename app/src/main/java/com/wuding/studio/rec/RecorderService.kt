@@ -25,6 +25,8 @@ import android.provider.MediaStore
 import android.widget.Toast
 import com.wuding.studio.HomeActivity
 import com.wuding.studio.R
+import com.wuding.studio.core.Prefs
+import com.wuding.studio.floaty.FloatService
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -145,6 +147,8 @@ class RecorderService : Service() {
                 prepareAndStart(rec, width, height, density)
             }
             recording = true
+            RecorderBus.set(true)
+            if (Prefs.recordHideFloat(this)) FloatService.hideForRecord(this)
             startedAt = System.currentTimeMillis()
             toast("开始录屏 · 停止请点通知栏")
             updateNotification()
@@ -154,6 +158,9 @@ class RecorderService : Service() {
             cleanupOutput(delete = true)
             projection?.stop()
             projection = null
+            recording = false
+            RecorderBus.set(false)
+            FloatService.showAfterRecord(this)
             toast("录屏启动失败：${t.javaClass.simpleName}")
             stopSelf()
         }
@@ -193,6 +200,8 @@ class RecorderService : Service() {
             toast(if (ok) "已保存到相册 · Movies/Muce" else "保存可能不完整，请到相册检查")
         }
         recording = false
+        RecorderBus.set(false)
+        FloatService.showAfterRecord(this)
         stopForeground(true)
         stopSelf()
     }
@@ -276,6 +285,8 @@ class RecorderService : Service() {
             runCatching { projection?.stop() }
             cleanupOutput(delete = false)
             recording = false
+            RecorderBus.set(false)
+            FloatService.showAfterRecord(this)
         }
         super.onDestroy()
     }

@@ -28,6 +28,7 @@ object LyricRepo {
     private var loadedFolderUri: String? = null
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
     private val loading = ConcurrentHashMap<String, Boolean>()
+    private val preparing = ConcurrentHashMap<String, Boolean>()
     private val triedAt = ConcurrentHashMap<String, Long>()
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -61,28 +62,52 @@ object LyricRepo {
         return key.isNotBlank() && loading[key] == true
     }
 
-    /** 本机没有词时，后台按歌名去公开接口补一份，成功后回调界面重绘 */
-    fun ensure(ctx: Context, title: String, artist: String) {
+    /** 纯内存读：给 10Hz 刷新用，绝不做磁盘/网络 IO */
+    fun cached(title: String, artist: String): List<Lrc.Line> {
+        val keys = keysOf(title, artist)
+        if (keys.isEmpty()) return emptyList()
+        return cache[keys.joinToString("|")] ?: emptyList()
+    }
+
+    /**
+     * 后台准备歌词：先找本机（绑定 / assets / 歌词夹），没有再去公开接口取。
+     * 全部在 io 线程，主线程只拿到“已缓存”的结果，所以歌词窗不会因为扫文件夹而卡。
+     */
+    fun prepare(ctx: Context, title: String, artist: String) {
         val keys = keysOf(title, artist)
         if (keys.isEmpty()) return
         val cacheKey = keys.joinToString("|")
         if (cache[cacheKey]?.isNotEmpty() == true) return
-        if (loading[cacheKey] == true) return
-        val last = triedAt[cacheKey]
-        if (last != null && System.currentTimeMillis() - last < 10 * 60_000L) return
-        loading[cacheKey] = true
+        if (preparing.putIfAbsent(cacheKey, true) != null) return
         val app = ctx.applicationContext
+        loading[cacheKey] = true
         io.execute {
-            val raw = runCatching { LyricNet.fetch(app, title, artist) }.getOrNull()
-            val parsed = raw?.let { runCatching { Lrc.parse(it) }.getOrNull() } ?: emptyList()
-            loading.remove(cacheKey)
-            triedAt[cacheKey] = System.currentTimeMillis()
-            if (parsed.isNotEmpty()) {
-                cache[cacheKey] = parsed
-                main.post { notifyListeners() }
+            try {
+                val local = findByPrefs(app, keys)
+                    ?: findByAssets(app, keys)
+                    ?: findByFolder(app, keys)
+                val parsedLocal = local?.let { runCatching { Lrc.parse(it) }.getOrNull() } ?: emptyList()
+                if (parsedLocal.isNotEmpty()) {
+                    cache[cacheKey] = parsedLocal
+                    main.post { notifyListeners() }
+                    return@execute
+                }
+                val raw = runCatching { LyricNet.fetch(app, title, artist) }.getOrNull()
+                val parsed = raw?.let { runCatching { Lrc.parse(it) }.getOrNull() } ?: emptyList()
+                if (parsed.isNotEmpty()) {
+                    cache[cacheKey] = parsed
+                    main.post { notifyListeners() }
+                }
+            } finally {
+                loading.remove(cacheKey)
+                preparing.remove(cacheKey)
+                triedAt[cacheKey] = System.currentTimeMillis()
             }
         }
     }
+
+    @Deprecated("主线程不要用；请用 cached + prepare")
+    fun ensure(ctx: Context, title: String, artist: String) = prepare(ctx, title, artist)
 
     fun invalidate() {
         cache.clear()
@@ -91,20 +116,8 @@ object LyricRepo {
         loadedFolderUri = null
     }
 
-    /** 给外部播放器用：按歌名 / 歌手找歌词 */
-    fun lines(ctx: Context, title: String, artist: String): List<Lrc.Line> {
-        val keys = keysOf(title, artist)
-        if (keys.isEmpty()) return emptyList()
-        val cacheKey = keys.joinToString("|")
-        cache[cacheKey]?.let { return it }
-
-        val raw = findByPrefs(ctx, keys)
-            ?: findByAssets(ctx, keys)
-            ?: findByFolder(ctx, keys)
-        val parsed = raw?.let { Lrc.parse(it) } ?: emptyList()
-        if (parsed.isNotEmpty()) cache[cacheKey] = parsed
-        return parsed
-    }
+    /** 给外部播放器用：只读内存缓存，没词由 prepare() 在后台补 */
+    fun lines(ctx: Context, title: String, artist: String): List<Lrc.Line> = cached(title, artist)
 
     private fun findByPrefs(ctx: Context, keys: List<String>): String? {
         for (k in keys) {

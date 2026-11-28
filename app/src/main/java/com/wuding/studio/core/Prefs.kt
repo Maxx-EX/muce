@@ -61,6 +61,22 @@ object Prefs {
         sp(ctx).edit().apply { if (v == null) remove("lyric_$key") else putString("lyric_$key", v) }.apply()
     }
 
+    /** 录屏时把悬浮窗从画面里拿掉 */
+    fun recordHideFloat(ctx: Context): Boolean = sp(ctx).getBoolean("record_hide_float", true)
+    fun setRecordHideFloat(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("record_hide_float", v).apply()
+
+    /** 计时一开始就把悬浮条切成倒计时样式 */
+    fun timerAutoFloat(ctx: Context): Boolean = sp(ctx).getBoolean("timer_auto_float", true)
+    fun setTimerAutoFloat(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("timer_auto_float", v).apply()
+
+    /** 歌词整体延迟补偿（毫秒，正数=歌词晚一点） */
+    fun lyricOffset(ctx: Context): Int = sp(ctx).getInt("lyric_offset", 0)
+    fun setLyricOffset(ctx: Context, v: Int) = sp(ctx).edit().putInt("lyric_offset", v.coerceIn(-1500, 1500)).apply()
+
+    /** 静置后是否自动半透明 */
+    fun autoFade(ctx: Context): Boolean = sp(ctx).getBoolean("auto_fade", true)
+    fun setAutoFade(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("auto_fade", v).apply()
+
     fun timerPreset(ctx: Context): Int = sp(ctx).getInt("timer_preset", 25 * 60)
     fun setTimerPreset(ctx: Context, seconds: Int) = sp(ctx).edit().putInt("timer_preset", seconds).apply()
 }

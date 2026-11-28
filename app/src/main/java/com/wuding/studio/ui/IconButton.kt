@@ -16,7 +16,7 @@ class IconButton @JvmOverloads constructor(
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
-    enum class Kind { PLAY, PAUSE, PREV, NEXT, MINIMIZE, CLOSE, MUSIC, OPEN, LOCK, UNLOCK, TIMER }
+    enum class Kind { PLAY, PAUSE, PREV, NEXT, MINIMIZE, CLOSE, MUSIC, OPEN, LOCK, UNLOCK, TIMER, REC }
 
     var kind: Kind = Kind.PLAY
         set(v) { field = v; invalidate() }
@@ -66,6 +66,14 @@ class IconButton @JvmOverloads constructor(
                 val left = if (kind == Kind.UNLOCK) -bw * 0.18f else -bw * 0.3f
                 canvas.drawArc(RectF(left, -u * 1.35f, left + bw * 0.6f, u * 0.15f), 180f, 180f, false, paint)
                 paint.style = Paint.Style.FILL
+            }
+
+            Kind.REC -> {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = u * 0.16f
+                canvas.drawCircle(0f, 0f, u * 0.95f, paint)
+                paint.style = Paint.Style.FILL
+                canvas.drawCircle(0f, 0f, u * 0.5f, paint)
             }
 
             Kind.TIMER -> {
